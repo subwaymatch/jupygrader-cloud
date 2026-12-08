@@ -1,3 +1,4 @@
+import { waitUntil } from "cloudflare:workers";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { magicLink } from "better-auth/plugins";
@@ -5,6 +6,25 @@ import { db, first } from "./db";
 import { appUrl, getEnv } from "./env";
 import { sendEmail } from "./email";
 import { consume } from "./rate-limit";
+
+/**
+ * Emails a sign-in link, but only to an active account. better-auth sends one to whatever address it's
+ * given, which would let anyone use the sign-in form to email strangers; and an account that's pending
+ * or deactivated couldn't use the link anyway.
+ */
+export async function sendSignInLink(email: string, url: string): Promise<{ sent: boolean }> {
+  const u = await first<{ email: string; status: string }>('select email, status from "user" where lower(email) = ?', email.trim().toLowerCase());
+  if (u?.status !== "active") {
+    console.log("[sign-in link not sent: no active account for that address]");
+    return { sent: false };
+  }
+  return sendEmail({
+    to: u.email,
+    subject: "Your Jupygrader sign-in link",
+    text: "Use this link to sign in to Jupygrader. It works once and expires in 15 minutes. If you didn't ask for it, ignore this email.",
+    action: { label: "Sign in", url },
+  });
+}
 
 function createAuth() {
   const env = getEnv();
@@ -51,13 +71,9 @@ function createAuth() {
       magicLink({
         disableSignUp: true,
         expiresIn: 60 * 15,
+        // In the background, so the form's reply takes as long whether or not the address has an account.
         sendMagicLink: async ({ email, url }) => {
-          await sendEmail({
-            to: email,
-            subject: "Your Jupygrader sign-in link",
-            text: "Use this link to sign in to Jupygrader. It works once and expires in 15 minutes. If you didn't ask for it, ignore this email.",
-            action: { label: "Sign in", url },
-          });
+          waitUntil(sendSignInLink(email, url).catch((err) => console.error("Sign-in link failed", err)));
         },
       }),
     ],
