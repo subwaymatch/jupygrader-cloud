@@ -111,7 +111,8 @@ export function LoginForm({ next, initialError, openReg }: { next?: string; init
               <span>
                 <span className="callout__title">Check your email</span>
                 <br />
-                If an account exists for <strong>{email}</strong>, a sign-in link is on its way. It expires in 15 minutes.
+                If <strong>{email}</strong> has an account, a sign-in link is on its way. It expires in 15 minutes. New accounts get links once an
+                administrator approves them.
               </span>
             </div>
             <div className="row" style={{ justifyContent: "space-between" }}>

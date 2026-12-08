@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAuth, sendSignInLink } from "@/lib/server/auth";
 import { emailConfigured, emailSender, parseAddress, sendEmail } from "@/lib/server/email";
 import { resetEnv } from "./helpers/env";
+import { addUser } from "./helpers/seed";
 import { env } from "cloudflare:workers";
 
 const e = env as unknown as Record<string, unknown>;
@@ -91,5 +93,49 @@ describe("sendEmail", () => {
     fakeEmail({ code: "E_SENDER_DOMAIN_NOT_AVAILABLE", message: "domain not onboarded" });
     expect(await sendEmail({ to: "ada@example.edu", subject: "Hi", text: "Hello." })).toEqual({ sent: false });
     expect(vi.mocked(console.error).mock.calls[0]).toContain("E_SENDER_DOMAIN_NOT_AVAILABLE");
+  });
+});
+
+describe("sign-in links", () => {
+  const link = "https://grader.test/api/auth/magic-link/verify?token=t";
+
+  it("go to an active account, at the address it has on file", async () => {
+    await addUser("ada");
+    const sent = fakeEmail();
+    expect(await sendSignInLink("  Ada@School.TEST ", link)).toEqual({ sent: true });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "ada@school.test", subject: "Your Jupygrader sign-in link" });
+    expect(sent[0].text).toContain(link);
+  });
+
+  it("aren't sent to an address without an active account", async () => {
+    await addUser("pat", { status: "pending" });
+    await addUser("dee", { status: "disabled" });
+    const sent = fakeEmail();
+    for (const email of ["nobody@school.test", "pat@school.test", "dee@school.test"]) {
+      expect(await sendSignInLink(email, link)).toEqual({ sent: false });
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  // The only test in this file that uses getAuth(): its instance keeps the database it was made with.
+  it("get the same reply from the sign-in form whether or not the address has an account", async () => {
+    await addUser("ada");
+    const sent = fakeEmail();
+    const ask = (email: string) =>
+      getAuth().handler(
+        new Request("https://grader.test/api/auth/sign-in/magic-link", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: "https://grader.test" },
+          body: JSON.stringify({ email, callbackURL: "/app/courses" }),
+        }),
+      );
+    const known = await ask("ada@school.test");
+    const unknown = await ask("stranger@elsewhere.test");
+    expect(known.status).toBe(200);
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual(await known.json());
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].to).toBe("ada@school.test");
   });
 });

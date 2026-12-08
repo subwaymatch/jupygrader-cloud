@@ -8,7 +8,7 @@ import { getSettings } from "@/lib/server/settings";
 export const metadata = { title: "Sign in" };
 
 const ERRORS: Record<string, string> = {
-  link: "That sign-in link has expired or was already used, or the account isn't approved yet. Request a new link.",
+  link: "That sign-in link has expired or was already used. Request a new link.",
 };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
