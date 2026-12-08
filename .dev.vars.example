@@ -7,9 +7,10 @@ BETTER_AUTH_SECRET=change-me-to-a-long-random-string
 # Public URL of the app, used in emails and as the auth base URL.
 APP_URL=http://localhost:5173
 
-# Optional: send emails (invitations, sign-in links, password resets) with Resend.
-# Without it, emails are printed to the Worker logs instead.
-# RESEND_API_KEY=re_...
+# Emails (invitations, sign-in links, password resets) are sent with Cloudflare Email
+# Service through the EMAIL binding in wrangler.jsonc, from noreply@ the APP_URL domain.
+# With a localhost APP_URL they are printed to the terminal instead. Setting EMAIL_FROM
+# here hands them to the local simulation of the binding, which saves them to files.
 # EMAIL_FROM="Jupygrader <grader@yourdomain.edu>"
 
 # Optional defaults for the AI API. Admins can override these in

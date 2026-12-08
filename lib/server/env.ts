@@ -5,7 +5,6 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Cloudflare {
     interface Env {
-      RESEND_API_KEY?: string;
       EMAIL_FROM?: string;
       AI_PROVIDER?: string;
       AI_BASE_URL?: string;

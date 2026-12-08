@@ -29,7 +29,7 @@ Teachers set up an assignment with instructions, a rubric and an optional answer
 | Files | Cloudflare R2: submissions, instruction and rubric documents, answer keys |
 | Jobs | Cloudflare Queues for grading, Cron Triggers for recovery and retention |
 | AI | An AI API called with structured outputs (a JSON schema), so every reply can be validated |
-| Email | [Resend](https://resend.com), optional |
+| Email | [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), optional |
 | Notebook HTML | [nbconvert](https://nbconvert.readthedocs.io) in a [Cloudflare Container](https://developers.cloudflare.com/containers/), optional |
 
 ```
@@ -64,7 +64,7 @@ curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"     # reco
 curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=17+3+*+*+*"    # retention sweep
 ```
 
-Without `RESEND_API_KEY`, emails (invitations, sign-in links, password resets) are printed to the terminal. Invite links can also be copied from the course member list or **Admin > Invitations**.
+With `APP_URL` on localhost, emails (invitations, sign-in links, password resets) are printed to the terminal instead of being sent. Invite links can also be copied from the course member list or **Admin > Invitations**.
 
 ## Deploying to Cloudflare
 
@@ -85,8 +85,6 @@ You need a Cloudflare account. If Queues aren't available on your plan, see [wit
 
    ```bash
    npx wrangler secret put BETTER_AUTH_SECRET   # required: a long random string, e.g. openssl rand -base64 32
-   npx wrangler secret put RESEND_API_KEY       # optional: to send email
-   npx wrangler secret put EMAIL_FROM           # optional: e.g. "Jupygrader <grader@example.edu>" on a domain verified in Resend
    npx wrangler secret put AI_API_KEY           # optional: a default key; admins can also set one in Settings
    ```
 
@@ -98,6 +96,8 @@ You need a Cloudflare account. If Queues aren't available on your plan, see [wit
    ```
 
 5. Open the app, create the first (admin) account, and configure AI grading in **Admin > Settings**.
+
+To send email, [onboard the domain in `APP_URL`](https://developers.cloudflare.com/email-service/configuration/domains/) under **Compute > Email Service > Email Sending** in the dashboard (it has to use Cloudflare DNS). Emails come from `noreply@` that domain. To send from another address, add `"EMAIL_FROM": "Jupygrader <grader@example.edu>"` to `vars` in `wrangler.jsonc`, on an onboarded domain. Sending needs the Workers Paid plan, which includes 3,000 emails a month, then $0.35 per 1,000. Without an onboarded domain, sends fail and are logged as `E_SENDER_DOMAIN_NOT_AVAILABLE`; with a `workers.dev` `APP_URL` and no `EMAIL_FROM`, emails are written to the Worker logs.
 
 When you update a deployment, run `npm run db:migrate:remote` before `npm run deploy` if there are new files in `migrations/`.
 
@@ -124,11 +124,12 @@ Previews use the staging resources in the `previews` block of `wrangler.jsonc` (
    npm run db:migrate:preview
    ```
 
-3. Under Settings > Builds > Previews Base in the dashboard, add a `BETTER_AUTH_SECRET` secret for previews (any long random string, different from production), and `RESEND_API_KEY` if previews should send email.
+3. Under Settings > Builds > Previews Base in the dashboard, add a `BETTER_AUTH_SECRET` secret for previews (any long random string, different from production).
 
 What differs in a preview:
 - Uploaded files are not graded. Queue consumers and Cron Triggers only run in production.
 - `APP_URL` is not set, so links in emails use the preview's own address.
+- Emails are written to the Worker logs, not sent. To send them, add the `send_email` binding and an `EMAIL_FROM` var to the `previews` block.
 - Notebook HTML uses the built-in renderer, because the nbconvert container is not bound.
 - All previews share the staging database. On a new staging database, open any preview and create the first account; it becomes the administrator for every preview.
 
@@ -158,14 +159,15 @@ Graded notebooks are rendered as HTML by Jupyter's own nbconvert (the JupyterLab
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | secret, required | Signs sessions and encrypts the AI API key and Canvas access tokens stored in D1. Changing it signs everyone out and makes the stored API key and tokens unreadable (enter the key again in Settings; everyone reconnects Canvas). |
 | `APP_URL` | var | Public URL of the app. |
-| `RESEND_API_KEY`, `EMAIL_FROM` | secrets, optional | Send email through Resend. |
+| `EMAIL` | `send_email` binding | Sends email with Cloudflare Email Service. Without it, emails are written to the Worker logs. |
+| `EMAIL_FROM` | var, optional | Sender, such as `Jupygrader <grader@example.edu>`, on a domain onboarded in Email Service. Defaults to `noreply@` the `APP_URL` domain. |
 | `AI_BASE_URL`, `AI_API_KEY` | optional | Defaults for the AI connection. Values saved in Admin > Settings take precedence. |
 
 Everything else (registration, allowed email domains, concurrency, retention, reasoning effort, sending plots and interactive outputs to the AI, the Canvas address) is set by an admin in the app.
 
 ### Accounts and security
 
-- **Email addresses are confirmed.** A new account request, and a change of address on the Account page, each send a link to the address, and nothing changes until it's opened. Admins see whether a request's address was confirmed, and are asked before approving one that wasn't. Only someone with a confirmed address is added to a course straight away when invited; anyone else gets the invitation by email. Without `RESEND_API_KEY` the links are written to the Worker logs like every other email, and requests show as unconfirmed.
+- **Email addresses are confirmed.** A new account request, and a change of address on the Account page, each send a link to the address, and nothing changes until it's opened. Admins see whether a request's address was confirmed, and are asked before approving one that wasn't. Only someone with a confirmed address is added to a course straight away when invited; anyone else gets the invitation by email. When email isn't set up the links are written to the Worker logs like every other email, and requests show as unconfirmed.
 - **Rate limits** are counted in D1 (`rate_limit` table, `lib/server/rate-limit.ts`), so they hold across Worker instances: sign-in and the other auth routes through better-auth, plus account requests (5 an hour per address) and confirmation links. The client's address comes from `CF-Connecting-IP`.
 - **Security headers** are added to every response in `worker/index.ts` (`lib/server/security-headers.ts`): a content security policy, `X-Content-Type-Options`, `X-Frame-Options`, HSTS, and a referrer policy that sends nothing from pages whose address holds a secret, such as student links.
 - **Changing an account's email** takes the current password as well as the link sent to the new address.
