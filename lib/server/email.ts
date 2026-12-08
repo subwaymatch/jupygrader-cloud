@@ -3,8 +3,36 @@ import { appUrl, getEnv } from "./env";
 
 export type Email = { to: string; subject: string; text: string; action?: { label: string; url: string } };
 
+type Address = string | { email: string; name: string };
+
+/** Reads `Name <address>` or a bare address. The binding takes a bare address as a plain string. */
+export function parseAddress(value: string): Address {
+  const m = /^\s*"?([^"<]*?)"?\s*<\s*([^<>\s]+)\s*>\s*$/.exec(value);
+  if (!m) return value.trim();
+  return m[1] ? { name: m[1], email: m[2] } : m[2];
+}
+
+/**
+ * Who emails are sent from: EMAIL_FROM, or noreply@ the domain in APP_URL. The domain has to be
+ * onboarded under Email Service > Email Sending in the Cloudflare dashboard. Null when there is
+ * no public domain to send from, as in local development.
+ */
+export function emailSender(): Address | null {
+  const env = getEnv();
+  const from = env.EMAIL_FROM?.trim();
+  if (from) return parseAddress(from);
+  let host = "";
+  try {
+    host = new URL(env.APP_URL ?? "").hostname;
+  } catch {
+    // APP_URL is unset (Previews) or isn't a URL.
+  }
+  if (!host.includes(".") || host.endsWith(".localhost") || /^[\d.]+$/.test(host) || host.endsWith(".workers.dev")) return null;
+  return { name: "Jupygrader", email: `noreply@${host}` };
+}
+
 export function emailConfigured(): boolean {
-  return !!getEnv().RESEND_API_KEY;
+  return !!getEnv().EMAIL && emailSender() !== null;
 }
 
 function html(e: Email): string {
@@ -24,35 +52,26 @@ function html(e: Email): string {
 }
 
 /**
- * Sends an email with Resend when RESEND_API_KEY is set. Otherwise the email,
- * including any link, is written to the Worker logs so it can still be used.
+ * Sends an email with Cloudflare Email Service through the EMAIL binding. Without the binding or
+ * a sender, the email, including any link, is written to the Worker logs so it can still be used.
  */
 export async function sendEmail(e: Email): Promise<{ sent: boolean }> {
   const env = getEnv();
   const text = e.action ? `${e.text}\n\n${e.action.label}: ${e.action.url}` : e.text;
-  if (!env.RESEND_API_KEY) {
-    console.log(`[email not sent: no RESEND_API_KEY] to=${e.to} subject="${e.subject}"\n${text}`);
+  const from = emailSender();
+  if (!env.EMAIL || !from) {
+    const why = !env.EMAIL ? "no EMAIL binding" : "no sender: set EMAIL_FROM or a public APP_URL";
+    console.log(`[email not sent: ${why}] to=${e.to} subject="${e.subject}"\n${text}`);
     return { sent: false };
   }
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM || "Jupygrader <onboarding@resend.dev>",
-        to: [e.to],
-        subject: e.subject,
-        text,
-        html: html(e),
-      }),
-    });
-    if (!res.ok) {
-      console.error("Resend error", res.status, await res.text());
-      return { sent: false };
-    }
+    await env.EMAIL.send({ from, to: e.to, subject: e.subject, text, html: html(e) });
     return { sent: true };
   } catch (err) {
-    console.error("Email failed", err);
+    // Email Service errors carry a code, such as E_SENDER_DOMAIN_NOT_AVAILABLE when the sender's
+    // domain isn't onboarded, or E_DAILY_LIMIT_EXCEEDED.
+    const code = (err as { code?: unknown } | null)?.code;
+    console.error("Email failed", typeof code === "string" ? code : "", err instanceof Error ? err.message : err);
     return { sent: false };
   }
 }

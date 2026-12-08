@@ -4,6 +4,7 @@
     "allow": [
       "mcp__github__*",
       "mcp__claude-code-remote__*",
+      "mcp__Cloudflare_MCP",
       "mcp__Cloudflare_MCP__*",
       "mcp__Cloudflare_Developer_Platform__*",
       "mcp__Vercel__*",

@@ -100,8 +100,9 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
           <div className="callout callout--warn">
             <Icon name="mail" size={15} />
             <span>
-              Email isn&apos;t set up, so invitations, sign-in links and password resets are written to the Worker logs instead of being sent. Set the
-              RESEND_API_KEY secret to send them. You can still copy invite links from the Invitations page.
+              Email isn&apos;t set up, so invitations, sign-in links and password resets are written to the Worker logs instead of being sent. To send
+              them, bind Cloudflare Email Service as EMAIL and set APP_URL or EMAIL_FROM on an onboarded domain (see the README). You can still copy
+              invite links from the Invitations page.
             </span>
           </div>
         )}
