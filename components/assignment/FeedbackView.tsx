@@ -6,10 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flashFrameCell, NotebookFrame } from "@/components/notebook/NotebookFrame";
 import { cellDomId, NotebookView } from "@/components/notebook/NotebookView";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Comment } from "@/components/ui/Comment";
 import { useConfirm } from "@/components/ui/Dialog";
 import { regradeConfirm } from "./confirmRegrade";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Mascot } from "@/components/ui/Mascot";
 import { ActionMenu, type MenuEntry } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toast";
@@ -17,7 +19,7 @@ import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
 import { announceChange, savedOrder } from "@/lib/client/sync";
 import { STATUS, STYLES } from "@/lib/shared/constants";
 import { downloadFormats, labelFor } from "@/lib/shared/document";
-import { fmtAt, fmtScore, fmtTokens, fmtUsd, parseScore } from "@/lib/shared/format";
+import { fmtScore, fmtTokens, fmtUsd, parseScore } from "@/lib/shared/format";
 import type { SubmissionDetail } from "@/lib/shared/types";
 import { needsReview, reviewReason } from "./SubmissionsTab";
 
@@ -402,7 +404,7 @@ export function FeedbackView({
                       <span>Reviewed by {d.reviewedBy ?? "a grader"}</span>
                     </div>
                   )}
-                  <p style={{ lineHeight: 1.6 }}>{r!.summary}</p>
+                  <Comment text={r!.summary} />
                   {g && (
                     <div className="stack" style={{ gap: 8 }}>
                       <span className="fb-section__title">Graded with</span>
@@ -505,7 +507,7 @@ export function FeedbackView({
                           </div>
                         ) : (
                           <>
-                            {c.comment && <span className="crit__comment">{c.comment}</span>}
+                            {c.comment && <Comment className="crit__comment" text={c.comment} />}
                             {c.refs.length > 0 && (
                               <div className="crit__chips">
                                 <span>Based on</span>
@@ -534,7 +536,7 @@ export function FeedbackView({
                               {labelFor(c.ref, d.refLabels)}
                             </button>
                           </div>
-                          <span className="crit__comment">{c.comment}</span>
+                          <Comment className="crit__comment" text={c.comment} />
                         </div>
                       ))}
                     </div>
@@ -741,7 +743,7 @@ function History({ d }: { d: SubmissionDetail }) {
             <span>{h.text}</span>
             <span className="muted">
               {h.who ? h.who + ", " : ""}
-              {fmtAt(h.at)}
+              <LocalTime iso={h.at} />
             </span>
           </div>
         ))}

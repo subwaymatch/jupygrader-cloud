@@ -16,6 +16,7 @@ import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
 import { STATUS, type FileKind } from "@/lib/shared/constants";
 import { downloadFormats } from "@/lib/shared/document";
 import { fmtScore, fmtTokens, fmtUsd, plural } from "@/lib/shared/format";
+import { gradeBands } from "@/lib/shared/rubric";
 import type { AssignmentData, SubmissionListItem } from "@/lib/shared/types";
 import { stageFiles, type StageProgress, type Staged } from "./staging";
 import { UploadDialog } from "./UploadDialog";
@@ -498,8 +499,8 @@ export function SubmissionsTab({
                   title="Copy SHA-256 hashes"
                   aria-label="Copy SHA-256 hashes"
                   onClick={async () => {
-                    await copyText(selected.map((s) => `${s.sha256}  ${s.file}`).join("\n"));
-                    toast(`${plural(selected.length, "hash", "hashes")} copied`);
+                    const ok = await copyText(selected.map((s) => `${s.sha256}  ${s.file}`).join("\n"));
+                    toast(ok ? `${plural(selected.length, "hash", "hashes")} copied` : "Couldn't copy the hashes", { error: !ok });
                   }}
                 >
                   <Icon name="hash" size={15} />
@@ -546,14 +547,10 @@ export function SubmissionsTab({
                   <input className="input input--sm" type="number" min={0} max={asg.points} step={0.5} value={hi} onChange={(e) => setHi(e.target.value)} aria-label="Maximum grade" placeholder={String(asg.points)} />
                 </div>
                 <div className="toggle-chips">
-                  {[
-                    ["Below 60%", 0, asg.points * 0.6 - 0.5],
-                    ["60–80%", asg.points * 0.6, asg.points * 0.8 - 0.5],
-                    ["80% and up", asg.points * 0.8, asg.points],
-                  ].map(([label, a, b]) => {
-                    const on = lo === String(a) && hi === String(b);
+                  {gradeBands(asg.points).map(({ label, from, to }) => {
+                    const on = lo === String(from) && hi === String(to);
                     return (
-                      <button key={String(label)} className="toggle-chip" aria-pressed={on} onClick={() => (on ? (setLo(""), setHi("")) : (setLo(String(a)), setHi(String(b))))}>
+                      <button key={label} className="toggle-chip" aria-pressed={on} onClick={() => (on ? (setLo(""), setHi("")) : (setLo(String(from)), setHi(String(to))))}>
                         {label}
                       </button>
                     );
@@ -633,12 +630,12 @@ export function SubmissionsTab({
             </div>
             {pending.map((p) => (
               <div className="subs__row" key={p.key} role="row" style={{ cursor: "default" }}>
-                <span />
-                <div className="subs__file">
+                <span role="cell" />
+                <div className="subs__file" role="cell">
                   <span className="subs__name">{p.name}</span>
                   {p.error && <span className="subs__note subs__note--danger">{p.error}</span>}
                 </div>
-                <span className="status subs__status">
+                <span className="status subs__status" role="cell">
                   {p.error ? (
                     <>
                       <span className="dot" style={{ background: "var(--c-danger)" }} />
@@ -651,8 +648,10 @@ export function SubmissionsTab({
                     </>
                   )}
                 </span>
-                <span className="subs__grade muted">-</span>
-                <span />
+                <span className="subs__grade muted" role="cell">
+                  -
+                </span>
+                <span role="cell" />
               </div>
             ))}
             {pg.rows.map((s) => {
@@ -670,10 +669,10 @@ export function SubmissionsTab({
                     openFile(s.id);
                   }}
                 >
-                  <span onClick={(e) => e.stopPropagation()}>
+                  <span role="cell" onClick={(e) => e.stopPropagation()}>
                     <Checkbox checked={sel.has(s.id)} onChange={() => toggle(s.id)} ariaLabel={`Select ${s.file}`} />
                   </span>
-                  <div className="subs__file">
+                  <div className="subs__file" role="cell">
                     <span className="subs__name" title={s.file}>
                       {s.file}
                     </span>
@@ -686,7 +685,7 @@ export function SubmissionsTab({
                       </span>
                     )}
                   </div>
-                  <span className={"status subs__status" + (s.status === "grading" ? " status--grading" : "")}>
+                  <span className={"status subs__status" + (s.status === "grading" ? " status--grading" : "")} role="cell">
                     {s.status === "grading" ? (
                       <Icon name="loader" size={12} className="spin" style={{ color: st.color }} />
                     ) : (
@@ -694,7 +693,7 @@ export function SubmissionsTab({
                     )}
                     <span className="label">{st.label}</span>
                   </span>
-                  <span className="subs__grade">
+                  <span className="subs__grade" role="cell">
                     {s.status === "graded" ? fmtScore(s.score) : <span className="muted">-</span>}
                     {flagged && (
                       <span title={"Needs review. " + reviewReason(s)} aria-label="Needs review">
@@ -707,7 +706,7 @@ export function SubmissionsTab({
                       </span>
                     )}
                   </span>
-                  <div className="subs__acts">
+                  <div className="subs__acts" role="cell">
                     <div className="act-group" role="group">
                       {s.status === "graded" && (
                         <>

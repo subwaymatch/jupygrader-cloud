@@ -57,8 +57,8 @@ export function InviteForm({ token, inv, signedInAs }: { token: string; inv: Inv
           </p>
         ) : (
           <>
-            <Field label="Email">
-              <Input value={inv.email} disabled readOnly />
+            <Field label="Email" htmlFor="email">
+              <Input id="email" value={inv.email} disabled readOnly />
             </Field>
             <Field label="Full name" htmlFor="name">
               <Input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />

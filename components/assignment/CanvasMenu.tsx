@@ -7,13 +7,14 @@ import { Checkbox } from "@/components/ui/Controls";
 import { Modal } from "@/components/ui/Dialog";
 import { useUnloadWarning } from "@/components/ui/LeaveGuard";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Mascot } from "@/components/ui/Mascot";
 import { ActionMenu, type MenuEntry } from "@/components/ui/Menu";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
 import { canvasGrade, planPosting, type ImportRow, type ImportState, type PostRow, type PostState } from "@/lib/shared/canvas";
-import { fmtAt, fmtDay, fmtScore, plural } from "@/lib/shared/format";
+import { fmtScore, plural } from "@/lib/shared/format";
 import type { AssignmentData, CanvasAssignmentLink, CanvasStatus, SubmissionListItem } from "@/lib/shared/types";
 import { needsReview } from "./SubmissionsTab";
 
@@ -359,7 +360,7 @@ function ImportDialog({
                   </span>
                 </div>
                 <span className="muted nowrap canvas-row__when">
-                  {r.submittedAt ? fmtDay(r.submittedAt) : ""}
+                  <LocalTime iso={r.submittedAt} format="day" />
                   {r.late && <span className="chip chip--warn canvas-late">Late</span>}
                 </span>
                 <span className={"canvas-state canvas-state--" + r.state}>{IMPORT_LABEL[r.state]}</span>
@@ -552,7 +553,7 @@ function PostDialog({
                       {needsReview(s) && " · needs review"}
                     </span>
                   </div>
-                  <span className="muted nowrap canvas-row__when">{p.state === "posted" || p.state === "changed" ? fmtAt(s.canvas?.postedAt) : ""}</span>
+                  <span className="muted nowrap canvas-row__when">{(p.state === "posted" || p.state === "changed") && <LocalTime iso={s.canvas?.postedAt} />}</span>
                   <span className={"canvas-state canvas-state--" + p.state}>{POST_LABEL[p.state]}</span>
                 </div>
               );

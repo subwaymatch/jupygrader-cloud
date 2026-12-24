@@ -8,6 +8,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import { addYears, fmtLongDay, plural, todayIso } from "@/lib/shared/format";
 import type { CourseView } from "@/lib/server/courses";
 
@@ -33,11 +34,19 @@ export function CourseSettingsForm({
   const dirty = name !== course.name || start !== (course.startDate || "") || end !== (course.autoEnd ? "" : course.endDate);
   const maxEnd = addYears(start || todayIso(), 1);
 
+  function cancel() {
+    setName(course.name);
+    setStart(course.startDate || "");
+    setEnd(course.autoEnd ? "" : course.endDate);
+    setError("");
+  }
+
   async function save() {
     setBusy(true);
     setError("");
     try {
       await api(`/api/courses/${course.id}`, { method: "PATCH", body: { name, start: start || null, end: end || null } });
+      setName(name.trim());
       toast("Course settings saved");
       router.refresh();
     } catch (err) {
@@ -58,8 +67,7 @@ export function CourseSettingsForm({
     try {
       await api(`/api/courses/${course.id}/reset`, { method: "POST" });
       toast(`Reset ${course.name}`);
-      router.push(`/app/courses/${course.id}`);
-      router.refresh();
+      pushFresh(router, `/app/courses/${course.id}`);
     } catch (err) {
       toast(errorMessage(err), { error: true });
     }
@@ -76,8 +84,7 @@ export function CourseSettingsForm({
     try {
       await api(`/api/courses/${course.id}`, { method: "DELETE" });
       toast(`Deleted ${course.name}`);
-      router.push("/app/courses");
-      router.refresh();
+      pushFresh(router, "/app/courses");
     } catch (err) {
       toast(errorMessage(err), { error: true });
     }
@@ -95,11 +102,11 @@ export function CourseSettingsForm({
           </span>
         </span>
         <div className="form-grid">
-          <Field label={<span className="muted" style={{ fontWeight: 400 }}>Start date</span>}>
-            <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          <Field label={<span className="muted" style={{ fontWeight: 400 }}>Start date</span>} htmlFor="cs-start">
+            <Input id="cs-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
-          <Field label={<span className="muted" style={{ fontWeight: 400 }}>End date</span>}>
-            <Input type="date" value={end} min={start || undefined} max={maxEnd} onChange={(e) => setEnd(e.target.value)} />
+          <Field label={<span className="muted" style={{ fontWeight: 400 }}>End date</span>} htmlFor="cs-end">
+            <Input id="cs-end" type="date" value={end} min={start || undefined} max={maxEnd} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
         <span className="field__hint">
@@ -120,7 +127,7 @@ export function CourseSettingsForm({
         </div>
       )}
       <div className="row" style={{ justifyContent: "flex-end", borderTop: "1px solid var(--c-border)", paddingTop: 20 }}>
-        <Button variant="ghost" disabled={!dirty} onClick={() => router.refresh()}>
+        <Button variant="ghost" disabled={!dirty} onClick={cancel}>
           Cancel
         </Button>
         <Button variant="primary" onClick={save} loading={busy} disabled={!dirty}>

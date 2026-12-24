@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { LinkButton } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Mascot } from "@/components/ui/Mascot";
-import { courseDatesLabel, courseSpanLabel, courseTermLabel, fmtDay, fmtLongDay, initials, plural, todayIso } from "@/lib/shared/format";
+import { courseDatesLabel, courseSpanLabel, courseTermLabel, initials, plural, todayIso } from "@/lib/shared/format";
 import type { CourseStats } from "@/lib/server/courses";
 import type { CourseSummary } from "@/lib/shared/types";
 
@@ -25,7 +26,7 @@ function CourseCard({ c, s }: { c: CourseSummary; s: CourseStats }) {
   const pct = s.total ? Math.round((s.graded / s.total) * 100) : 0;
   const done = s.total > 0 && s.graded === s.total;
   const term = c.archived ? null : courseTermLabel(c.startDate, c.endDate, c.autoEnd);
-  const last = s.lastUpload ? (s.lastUpload.slice(0, 4) === todayIso().slice(0, 4) ? fmtDay(s.lastUpload) : fmtLongDay(s.lastUpload)) : null;
+  const thisYear = s.lastUpload?.slice(0, 4) === todayIso().slice(0, 4);
   return (
     <Link href={`/app/courses/${c.id}`} className={"course-card" + (c.archived ? " course-card--archived" : "") + (done ? " course-card--done" : "")}>
       <div className="course-card__head">
@@ -89,7 +90,7 @@ function CourseCard({ c, s }: { c: CourseSummary; s: CourseStats }) {
         </div>
       </div>
 
-      {(s.people.length > 0 || last) && (
+      {(s.people.length > 0 || s.lastUpload) && (
         <div className="course-card__foot">
           <span className="avatar-stack" aria-label={s.people.map((p) => p.name).join(", ")}>
             {s.people.slice(0, AVATARS).map((p, i) => (
@@ -99,7 +100,11 @@ function CourseCard({ c, s }: { c: CourseSummary; s: CourseStats }) {
             ))}
             {s.people.length > AVATARS && <span className="avatar avatar--more">+{s.people.length - AVATARS}</span>}
           </span>
-          {last && <span className="muted">Last upload {last}</span>}
+          {s.lastUpload && (
+            <span className="muted">
+              Last upload <LocalTime iso={s.lastUpload} format={thisYear ? "day" : "longDay"} />
+            </span>
+          )}
         </div>
       )}
     </Link>

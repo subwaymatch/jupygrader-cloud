@@ -2,7 +2,6 @@ import { requireCourse } from "@/lib/server/access";
 import { sendInviteEmail } from "@/lib/server/accounts";
 import { logActivity } from "@/lib/server/activity";
 import { first, run } from "@/lib/server/db";
-import { emailConfigured } from "@/lib/server/email";
 import { appUrl } from "@/lib/server/env";
 import { badRequest, handle, notFound } from "@/lib/server/http";
 import { newToken } from "@/lib/server/ids";
@@ -29,7 +28,7 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     me.id,
     id,
   );
-  await sendInviteEmail({ email: inv.email, token, courseName: course.name, role: inv.role, message: inv.message, inviter: me.name });
+  const { sent } = await sendInviteEmail({ email: inv.email, token, courseName: course.name, role: inv.role, message: inv.message, inviter: me.name });
   await logActivity({ type: "people", user: me, courseId: inv.course_id, text: `Resent the invitation for ${inv.email} to ${course.name}` });
-  return Response.json({ ok: true, link: `${appUrl(req)}/invite/${token}`, emailed: emailConfigured() });
+  return Response.json({ ok: true, link: `${appUrl(req)}/invite/${token}`, emailed: sent });
 });

@@ -1,5 +1,6 @@
 // The grading flow, clean-up jobs and similarity checks, against an in-memory database and file store.
 import { env } from "cloudflare:workers";
+import { strToU8, zipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatJsonOptions } from "@/lib/server/ai-shared";
 import { resetEnv, type TestEnv } from "./helpers/env";
@@ -11,7 +12,8 @@ vi.mock("@/lib/server/ai", async (original) => ({ ...(await original<typeof impo
 import { AiError } from "@/lib/server/ai";
 import { deleteUnusedDocs, pruneOldRecords, sweepOrphanDocs } from "@/lib/server/cleanup";
 import { all, first, run } from "@/lib/server/db";
-import { cronTick, gradeNext, kickGrading, retentionSweep } from "@/lib/server/grading";
+import { docxText } from "@/lib/server/extract";
+import { cronTick, gradeNext, holdBatchNotice, kickGrading, releaseBatchNotice, retentionSweep } from "@/lib/server/grading";
 import { minhash, NEAR_THRESHOLD, shingles, similarity } from "@/lib/server/similarity";
 import { recomputeNearOf } from "@/lib/server/submissions";
 import { compareBlocks, lineKeys, markShared } from "@/lib/shared/compare";
@@ -173,6 +175,54 @@ describe("clean-up", () => {
     // Retention is 180 days by default. Usage rows have no names in them and stay a little over a year.
     expect((await all("select id from activity")).map((r) => r.id)).toEqual(["new"]);
     expect((await all("select id from ai_usage")).map((r) => r.id)).toEqual(["u-new"]);
+  });
+});
+
+describe("the email for a finished batch", () => {
+  const mail: { subject: string; text: string }[] = [];
+  beforeEach(async () => {
+    mail.length = 0;
+    bindings.APP_URL = "https://grader.school.test";
+    bindings.EMAIL = { send: async (m: { subject: string; text: string }) => void mail.push(m) };
+    await run(`update "user" set "notifyEmail" = 1`);
+    ai.chat = async () => reply();
+  });
+  const add = async (id: string, status = "queued") => {
+    await e.FILES.put(`sub/a1/${id}.py`, "print(1)\n");
+    await addSubmission(id, "a1", { status, r2Key: `sub/a1/${id}.py` });
+    await run("update submission set batch_id = 'b', uploaded_by = 'tess' where id = ?", id);
+  };
+
+  it("waits for files that are still being uploaded, then goes out once", async () => {
+    await holdBatchNotice("b");
+    await add("one");
+    expect(await gradeNext()).toBe("done");
+    expect(mail).toHaveLength(0);
+    // The last file is a duplicate, so nothing is left to grade when it arrives.
+    await add("two", "skipped");
+    await releaseBatchNotice("b");
+    expect(mail.map((m) => m.subject)).toEqual(["Grading finished: Assignment a1"]);
+    expect(mail[0].text).toContain("1 of 2 files");
+    await releaseBatchNotice("b");
+    expect(mail).toHaveLength(1);
+  });
+
+  it("still goes out when the upload stopped part-way", async () => {
+    await holdBatchNotice("b");
+    await add("one");
+    await gradeNext();
+    await cronTick();
+    expect(mail).toHaveLength(0);
+    await run("update batch_notice set at = ? where batch_id = 'hold:b'", new Date(Date.now() - 11 * 60_000).toISOString());
+    await cronTick();
+    expect(mail).toHaveLength(1);
+  });
+});
+
+describe("Word files", () => {
+  it("keeps tabs and line breaks between words", () => {
+    const xml = `<w:document><w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs></w:pPr><w:r><w:t>Name:</w:t><w:tab/><w:t xml:space="preserve">Ada &amp; Co</w:t><w:br/><w:t>Line two</w:t></w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:body></w:document>`;
+    expect(docxText(zipSync({ "word/document.xml": strToU8(xml) }))).toBe("Name:\tAda & Co\nLine two\n\nNext");
   });
 });
 

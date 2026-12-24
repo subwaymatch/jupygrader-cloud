@@ -4,7 +4,7 @@ import { all, allIn, parseJson } from "@/lib/server/db";
 import { handle } from "@/lib/server/http";
 import { requireUser } from "@/lib/server/session";
 import { contentDisposition, shareUrl } from "@/lib/server/submissions";
-import { toCsv } from "@/lib/shared/exports";
+import { scoreColumns, toCsv } from "@/lib/shared/exports";
 import type { GradeResult, GradedMeta } from "@/lib/shared/types";
 
 /** Grades as CSV, one row per file, with a column per rubric item. */
@@ -18,13 +18,14 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
     : await all<SubmissionRow>("select * from submission where assignment_id = ? order by file_name", id);
   // Chunks of a long id list come back one after another, so sort the whole list here, the way SQLite does.
   if (ids.length) rows.sort((a, b) => (a.file_name < b.file_name ? -1 : a.file_name > b.file_name ? 1 : 0));
-  const crit: string[] = [];
-  for (const r of rows) for (const c of parseJson<GradeResult | null>(r.result, null)?.criteria ?? []) if (!crit.includes(c.name)) crit.push(c.name);
+  const crit = new Set<string>();
+  for (const r of rows) for (const name of scoreColumns(parseJson<GradeResult | null>(r.result, null)?.criteria ?? []).keys()) crit.add(name);
   const out: unknown[][] = [["file", "student", "status", "score", "points", "ai_score", "reviewed", "needs_review", ...crit, "student_link", "sha256", "graded_at", "rubric_version", "grading_style", "model"]];
   for (const r of rows) {
     const res = parseJson<GradeResult | null>(r.result, null);
     const g = parseJson<GradedMeta | null>(r.graded_meta, null);
     const graded = r.status === "graded";
+    const scores = scoreColumns(res?.criteria ?? []);
     const review = graded && !r.reviewed && (res?.confidence === "low" || !!r.near_of);
     out.push([
       r.file_name,
@@ -35,7 +36,7 @@ export const GET = handle(async (req: Request, ctx: { params: Promise<{ id: stri
       graded ? r.ai_score : "",
       r.reviewed ? "yes" : "no",
       review ? "yes" : "no",
-      ...crit.map((n) => (graded ? (res?.criteria.find((c) => c.name === n)?.earned ?? "") : "")),
+      ...[...crit].map((n) => (graded ? (scores.get(n) ?? "") : "")),
       graded && !r.share_off ? shareUrl(r.share_token, req) : "",
       r.sha256,
       r.graded_at ?? "",

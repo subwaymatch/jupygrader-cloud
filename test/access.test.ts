@@ -1,7 +1,7 @@
 // Who can reach what through the API. Each route runs for real against an in-memory database;
 // only the session is stood in for (test/helpers/seed.ts).
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { first } from "@/lib/server/db";
+import { first, run } from "@/lib/server/db";
 import { resetEnv } from "./helpers/env";
 import { addAssignment, addCourse, addSubmission, addUser, params, request, tokenOf } from "./helpers/seed";
 
@@ -152,6 +152,13 @@ describe("managing a course", () => {
   });
 });
 
+describe("invitations", () => {
+  it("says whose email couldn't be sent", async () => {
+    const r = await invitesRoute.POST(request("olga", "POST", "/api/courses/B/invites", { emails: "new@school.test", role: "Grader" }), params({ id: "B" }));
+    expect(await r.json()).toEqual({ added: [], invited: ["new@school.test"], unsent: ["new@school.test"], skipped: [] });
+  });
+});
+
 describe("an archived course", () => {
   it("can be read but not changed, even by its teacher or an administrator", async () => {
     for (const who of ["tess", "ada"]) {
@@ -177,6 +184,26 @@ describe("site administration", () => {
     expect((await adminUserRoute.PATCH(request("tess", "PATCH", "/api/admin/users/tess", { action: "setAdmin", value: true }), params({ id: "tess" }))).status).toBe(403);
     expect((await adminUserRoute.PATCH(request("tess", "PATCH", "/api/admin/users/gary", { action: "deactivate" }), params({ id: "gary" }))).status).toBe(403);
     expect((await first<{ isAdmin: number }>(`select isAdmin from "user" where id = 'tess'`))?.isAdmin).toBe(0);
+  });
+
+  it("a course keeps its only Teacher, whichever way their role would go", async () => {
+    const patch = (body: unknown) => adminUserRoute.PATCH(request("ada", "PATCH", "/api/admin/users/olga", body), params({ id: "olga" }));
+    const role = async () => (await first<{ role: string }>("select role from enrollment where course_id = 'B' and user_id = 'olga'"))?.role;
+    expect((await patch({ action: "enroll", courseId: "B", role: "Grader" })).status).toBe(400);
+    expect((await patch({ action: "unenroll", courseId: "B" })).status).toBe(400);
+    expect(await role()).toBe("Teacher");
+    await run("insert into enrollment (course_id, user_id, role, created_at) values ('B', 'tess', 'Teacher', '')");
+    expect((await patch({ action: "enroll", courseId: "B", role: "Grader" })).status).toBe(200);
+    expect(await role()).toBe("Grader");
+  });
+
+  it("logs the settings that changed, by name", async () => {
+    const save = (body: unknown) => settingsRoute.PUT(request("ada", "PUT", "/api/admin/settings", body));
+    const last = async () => (await first<{ text: string }>("select text from activity where type = 'settings' order by at desc, rowid desc limit 1"))?.text;
+    await save({ concurrency: 3, capOn: true });
+    expect(await last()).toBeUndefined();
+    await save({ concurrency: 5, capOn: true, canvasUrl: "https://canvas.school.test" });
+    expect(await last()).toBe("Changed site settings: files graded at once, Canvas address");
   });
 
   it("the last administrator can't be deactivated or deleted, and nobody deactivates themselves", async () => {

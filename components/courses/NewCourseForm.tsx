@@ -8,8 +8,10 @@ import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
+import { unsentNote } from "@/components/people/inviteLink";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import type { Role } from "@/lib/shared/constants";
 import { addYears, fmtLongDay, todayIso } from "@/lib/shared/format";
 
@@ -35,7 +37,7 @@ export function NewCourseForm({ retentionLabel }: { retentionLabel: string }) {
     setBusy(true);
     setError("");
     try {
-      const res = await api<{ id: string; invites: { added: string[]; invited: string[]; skipped: { email: string; reason: string }[] } | null }>(
+      const res = await api<{ id: string; invites: { added: string[]; invited: string[]; unsent: string[]; skipped: { email: string; reason: string }[] } | null }>(
         "/api/courses",
         { body: { name, start, end, invites: rows.filter((r) => r.email.trim()), message } },
       );
@@ -43,8 +45,8 @@ export function NewCourseForm({ retentionLabel }: { retentionLabel: string }) {
       const n = inv ? inv.added.length + inv.invited.length : 0;
       toast(n ? `Course created. ${n} ${n === 1 ? "person" : "people"} invited.` : "Course created");
       if (inv?.skipped.length) toast(`Skipped ${inv.skipped.map((s) => `${s.email} (${s.reason})`).join(", ")}`, { error: true, timeout: 9000 });
-      router.push(`/app/courses/${res.id}`);
-      router.refresh();
+      if (inv?.unsent.length) toast(unsentNote(inv.unsent), { error: true, timeout: 12_000 });
+      pushFresh(router, `/app/courses/${res.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

@@ -49,7 +49,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
           <div className="setup-steps setup-steps--mascot">
             <Mascot pose={canEdit ? "pointing" : "sleeping"} size={112} />
             <div className="setup-steps__body">
-              <strong>{canEdit ? "Set up your first assignment" : "No assignments yet"}</strong>
+              <strong>{canEdit ? "Set up your first assignment" : access.archived ? "No assignments" : "No assignments yet"}</strong>
               {canEdit ? (
                 <>
                   <div className="setup-step">
@@ -72,7 +72,7 @@ export default async function CoursePage({ params }: { params: Promise<{ courseI
                   </div>
                 </>
               ) : (
-                <span className="muted">A Teacher in this course hasn&apos;t added any assignments yet.</span>
+                <span className="muted">{access.archived ? "This course was archived without any." : "A Teacher in this course hasn't added any yet."}</span>
               )}
             </div>
           </div>

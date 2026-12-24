@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { renewInvitation } from "@/components/people/inviteLink";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { ActionMenu } from "@/components/ui/Menu";
 import { revokeInvitation, useConfirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, errorMessage } from "@/lib/client/api";
+import { api, errorMessage } from "@/lib/client/api";
 import { ROLE_INFO } from "@/lib/shared/constants";
-import { fmtDay, initials } from "@/lib/shared/format";
+import { initials } from "@/lib/shared/format";
 import type { MemberView } from "@/lib/server/courses";
 import { Pager, pageSlice } from "@/components/ui/Pager";
 
@@ -41,6 +43,10 @@ export function Members({
     }
   }
 
+  async function renew(m: MemberView, copy = false) {
+    if (await renewInvitation(m.id, m.email, copy)) router.refresh();
+  }
+
   return (
     <div>
       <div className="list">
@@ -52,7 +58,15 @@ export function Members({
                 {m.kind === "member" ? m.name + (m.isMe ? " (you)" : "") : m.email}
               </span>
               <span className="muted truncate">
-                {m.kind === "member" ? m.email : m.expired ? `Invitation expired` : `Invited ${fmtDay(m.sentAt)}, has not joined yet`}
+                {m.kind === "member" ? (
+                  m.email
+                ) : m.expired ? (
+                  "Invitation expired"
+                ) : (
+                  <>
+                    Invited <LocalTime iso={m.sentAt} format="day" />, has not joined yet
+                  </>
+                )}
               </span>
             </div>
             <div className="member-row__side">
@@ -106,20 +120,12 @@ export function Members({
                           {
                             label: "Resend invitation",
                             icon: "mail",
-                            onClick: () =>
-                              run(async () => {
-                                const r = await api<{ link: string; emailed: boolean }>(`/api/invitations/${m.id}/resend`, { method: "POST" });
-                                if (!r.emailed) await copyText(r.link);
-                              }, "Invitation sent again"),
+                            onClick: () => renew(m),
                           },
                           {
                             label: "Copy a new invite link",
                             icon: "link",
-                            onClick: () =>
-                              run(async () => {
-                                const r = await api<{ link: string }>(`/api/invitations/${m.id}/resend`, { method: "POST" });
-                                await copyText(r.link);
-                              }, "Invite link copied. The old link no longer works."),
+                            onClick: () => renew(m, true),
                           },
                           { type: "separator" },
                           {

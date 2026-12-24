@@ -54,9 +54,11 @@ export function parseJsonContent(content: string): unknown {
   try {
     return JSON.parse(trimmed);
   } catch {
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start >= 0 && end > start) return JSON.parse(trimmed.slice(start, end + 1));
+    try {
+      return JSON.parse(trimmed.slice(trimmed.indexOf("{"), trimmed.lastIndexOf("}") + 1));
+    } catch {
+      /* not JSON with text around it either */
+    }
     throw new AiError("The AI's reply wasn't valid JSON. Retry to resend.", true);
   }
 }

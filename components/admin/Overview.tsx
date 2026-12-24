@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { EmptyState } from "@/components/ui/Mascot";
 import { approveUnconfirmed, declineRequest, EmailConfirmed } from "./requests";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
-import { fmtAt, fmtDay, fmtLongDay, fmtTokens, fmtUsd, plural } from "@/lib/shared/format";
+import { fmtDay, fmtLongDay, fmtTokens, fmtUsd, plural } from "@/lib/shared/format";
 import type { OverviewData } from "@/lib/server/admin";
 
 export function Overview({ data }: { data: OverviewData }) {
@@ -26,8 +27,8 @@ export function Overview({ data }: { data: OverviewData }) {
     if (action === "approve" && !p.emailVerified && !(await confirm(approveUnconfirmed(name, p.email)))) return;
     setBusy(id + action);
     try {
-      await api(`/api/admin/users/${id}`, { method: "PATCH", body: { action } });
-      toast(action === "approve" ? `${name} can now sign in. We emailed them.` : `Declined the request from ${name}`);
+      const r = await api<{ emailed?: boolean }>(`/api/admin/users/${id}`, { method: "PATCH", body: { action } });
+      toast(action === "approve" ? `${name} can now sign in. ${r.emailed ? "We emailed them." : "The email to them couldn't be sent, so let them know."}` : `Declined the request from ${name}`);
       router.refresh();
     } catch (err) {
       toast(errorMessage(err), { error: true });
@@ -73,7 +74,7 @@ export function Overview({ data }: { data: OverviewData }) {
               <div className="grow stack" style={{ gap: 2 }}>
                 <span style={{ fontWeight: 500 }}>{p.name} requested an instructor account</span>
                 <span className="muted">
-                  {p.email}, requested {fmtAt(p.createdAt)}
+                  {p.email}, requested <LocalTime iso={p.createdAt} />
                 </span>
                 <EmailConfirmed yes={p.emailVerified} />
               </div>
@@ -196,7 +197,7 @@ export function Overview({ data }: { data: OverviewData }) {
                 <div className="list-row__main">
                   <span>{a.text}</span>
                   <span className="muted" style={{ fontSize: 13.5 }}>
-                    {fmtAt(a.at)}, {a.user_name}
+                    <LocalTime iso={a.at} />, {a.user_name}
                     {a.course ? ` in ${a.course}` : ""}
                   </span>
                 </div>

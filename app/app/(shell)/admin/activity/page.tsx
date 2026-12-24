@@ -2,7 +2,7 @@ import Link from "next/link";
 import { all, first } from "@/lib/server/db";
 import { pageAdmin } from "@/lib/server/session";
 import { ACTIVITY_TYPES, type ActivityType } from "@/lib/shared/constants";
-import { fmtAt } from "@/lib/shared/format";
+import { LocalTime } from "@/components/ui/LocalTime";
 
 export const metadata = { title: "Activity" };
 
@@ -49,7 +49,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       <div className="list">
         {rows.map((r) => (
           <div className="activity-row" key={r.id}>
-            <span className="muted">{fmtAt(r.at)}</span>
+            <span className="muted"><LocalTime iso={r.at} /></span>
             <div className="stack" style={{ gap: 2 }}>
               <span>{r.text}</span>
               <span className="muted">
@@ -65,7 +65,11 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         <div className="pager">
           <span>
             Page {page} of {pages}
-            {oldest?.at ? `, since ${fmtAt(oldest.at)}` : ""}
+            {oldest?.at && (
+              <>
+                , since <LocalTime iso={oldest.at} />
+              </>
+            )}
           </span>
           <div className="pager__pages">
             {page > 1 && (

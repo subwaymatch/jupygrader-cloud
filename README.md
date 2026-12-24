@@ -198,7 +198,7 @@ The notebook logic lives in `lib/shared/notebook.ts` and `lib/shared/document.ts
 ```
 app/                    routes (App Router)
   (auth)/               sign in, register, password reset, invitations
-  (app)/                signed-in screens: courses, assignments, admin, account, help
+  app/(shell)/          signed-in screens: courses, assignments, admin, account, help
   r/[token]/            public student feedback page
   api/                  JSON routes used by the UI
 components/             UI (Base UI wrappers in components/ui)

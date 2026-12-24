@@ -35,8 +35,8 @@ export function docxText(bytes: Uint8Array): string {
     .split(/<\/w:p>/)
     .map((p) =>
       p
-        .replace(/<w:tab\/>/g, "\t")
-        .replace(/<w:br[^>]*\/>/g, "\n")
+        .replace(/<w:tab\/>/g, "<w:t>\t</w:t>")
+        .replace(/<w:(?:br|cr)(?:\s[^>]*)?\/>/g, "<w:t>\n</w:t>")
         .replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, "\u0000$1\u0000")
         .split("\u0000")
         .filter((_, i) => i % 2 === 1)

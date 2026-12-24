@@ -8,8 +8,9 @@ import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
 import { ROLE_INFO, type Role } from "@/lib/shared/constants";
+import { unsentNote } from "./inviteLink";
 
-type Result = { added: string[]; invited: string[]; skipped: { email: string; reason: string }[] };
+type Result = { added: string[]; invited: string[]; unsent: string[]; skipped: { email: string; reason: string }[] };
 
 export function InvitePanel({ courseId, courses }: { courseId?: string; courses?: { id: string; name: string }[] }) {
   const router = useRouter();
@@ -32,8 +33,12 @@ export function InvitePanel({ courseId, courses }: { courseId?: string; courses?
       if (r.added.length) parts.push(`${r.added.length} added`);
       if (r.invited.length) parts.push(`${r.invited.length} invited`);
       toast(parts.length ? parts.join(", ") : "No one was invited");
-      if (r.skipped.length) setError("Skipped: " + r.skipped.map((s) => `${s.email} (${s.reason})`).join("; "));
-      else setEmails("");
+      const problems = [
+        r.skipped.length && "Skipped: " + r.skipped.map((s) => `${s.email} (${s.reason})`).join("; "),
+        r.unsent.length && unsentNote(r.unsent),
+      ].filter(Boolean);
+      if (problems.length) setError(problems.join(" "));
+      if (!r.skipped.length) setEmails("");
       router.refresh();
     } catch (err) {
       setError(errorMessage(err));
@@ -55,12 +60,13 @@ export function InvitePanel({ courseId, courses }: { courseId?: string; courses?
       </Field>
       <div className="form-grid">
         {courses && !courseId && (
-          <Field label="Course">
-            <Select value={course} onChange={setCourse} options={courses.map((c) => ({ value: c.id, label: c.name }))} placeholder="Choose a course" />
+          <Field label="Course" htmlFor="inv-course">
+            <Select id="inv-course" value={course} onChange={setCourse} options={courses.map((c) => ({ value: c.id, label: c.name }))} placeholder="Choose a course" />
           </Field>
         )}
-        <Field label="Role">
+        <Field label="Role" htmlFor="inv-role">
           <Select<Role>
+            id="inv-role"
             value={role}
             onChange={setRole}
             options={[

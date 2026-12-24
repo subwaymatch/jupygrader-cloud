@@ -7,6 +7,7 @@ import { ActionMenu } from "@/components/ui/Menu";
 import { useConfirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import type { AssignmentCard } from "@/lib/server/courses";
 
 export function AssignmentCards({
@@ -74,8 +75,7 @@ export function AssignmentCards({
                           try {
                             const r = await api<{ id: string }>(`/api/assignments/${a.id}/duplicate`, { method: "POST" });
                             toast(`Duplicated ${a.title}`);
-                            router.push(`/app/courses/${courseId}/assignments/${r.id}?tab=rubric`);
-                            router.refresh();
+                            pushFresh(router, `/app/courses/${courseId}/assignments/${r.id}?tab=rubric`);
                           } catch (err) {
                             toast(errorMessage(err), { error: true });
                           }

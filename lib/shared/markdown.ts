@@ -24,10 +24,10 @@ const marked = new Marked({
   },
 });
 
-/** Renders untrusted markdown to HTML with raw HTML escaped and links restricted. */
-export function renderMarkdown(md: string): string {
+/** Renders untrusted markdown to HTML with raw HTML escaped and links restricted. `breaks` keeps single line breaks, as in a comment someone typed. */
+export function renderMarkdown(md: string, breaks = false): string {
   try {
-    return marked.parse(md || "", { async: false }) as string;
+    return marked.parse(md || "", { async: false, breaks }) as string;
   } catch {
     return `<p>${escapeHtml(md)}</p>`;
   }

@@ -14,6 +14,28 @@ import {
   type Effort,
 } from "@/lib/shared/constants";
 
+/** How the activity log names each setting. */
+const SETTING_NAMES: Record<keyof SiteSettings | "aiApiKey", string> = {
+  openReg: "open registration",
+  domains: "allowed email domains",
+  aiProvider: "AI provider",
+  aiBaseUrl: "API address",
+  aiApiKey: "API key",
+  model: "model",
+  models: "model list",
+  rateInput: "input rate",
+  rateCached: "cached input rate",
+  rateOutput: "output rate",
+  cap: "monthly spending cap",
+  capOn: "spending cap on or off",
+  concurrency: "files graded at once",
+  retention: "retention period",
+  aiImages: "plots and images sent to the AI",
+  aiInteractive: "interactive outputs sent to the AI",
+  reasoningEffort: "reasoning effort",
+  canvasUrl: "Canvas address",
+};
+
 export const PUT = handle(async (req: Request) => {
   const me = await requireAdmin(req);
   const b = await readJson<Partial<SiteSettings> & { aiApiKey?: string }>(req);
@@ -81,7 +103,9 @@ export const PUT = handle(async (req: Request) => {
     patch.canvasUrl = origin;
   }
   await saveSettings(patch);
-  await logActivity({ type: "settings", user: me, text: `Changed site settings: ${Object.keys(patch).map((k) => (k === "aiApiKey" ? "API key" : k)).join(", ")}` });
+  // The form sends every setting, so log the ones that are different now.
+  const changed = (Object.keys(patch) as (keyof typeof patch)[]).filter((k) => JSON.stringify(patch[k]) !== JSON.stringify(current[k]));
+  if (changed.length) await logActivity({ type: "settings", user: me, text: `Changed site settings: ${changed.map((k) => SETTING_NAMES[k]).join(", ")}` });
   const s = await getSettingsWithKey();
   return Response.json({ ...s, aiApiKey: undefined, aiKeyLast4: s.aiApiKey.slice(-4) });
 });

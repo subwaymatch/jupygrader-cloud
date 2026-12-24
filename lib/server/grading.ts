@@ -470,10 +470,31 @@ export async function recordUsage(u: {
   );
 }
 
+// A batch arrives one request at a time, and the files that are in can finish grading before the rest are
+// uploaded. A "hold:" row in batch_notice says more are on the way.
+const HOLD = "hold:";
+const HOLD_MAX_MS = 10 * 60_000;
+
+/** Keeps a batch's email back while more of its files are on their way. */
+export async function holdBatchNotice(batchId: string): Promise<void> {
+  await run("insert into batch_notice (batch_id, at) values (?, ?) on conflict(batch_id) do update set at = excluded.at", HOLD + batchId, new Date().toISOString());
+}
+
+/** The batch's last file is in: send its email when they have all finished, which may be now. */
+export async function releaseBatchNotice(batchId: string): Promise<void> {
+  await run("delete from batch_notice where batch_id = ?", HOLD + batchId);
+  await maybeNotifyBatch(batchId);
+}
+
 /** Emails the uploader once every file in a batch has finished. */
 async function maybeNotifyBatch(batchId: string | null) {
   if (!batchId) return;
-  const open = await first<{ n: number }>("select count(*) n from submission where batch_id = ? and status in ('queued','grading')", batchId);
+  const open = await first<{ n: number }>(
+    `select (select count(*) from submission where batch_id = ? and status in ('queued','grading'))
+          + (select count(*) from batch_notice where batch_id = ?) n`,
+    batchId,
+    HOLD + batchId,
+  );
   if ((open?.n ?? 0) > 0) return;
   const claim = await run("insert or ignore into batch_notice (batch_id, at) values (?, ?)", batchId, new Date().toISOString());
   if (!claim.meta.changes) return;
@@ -512,6 +533,9 @@ export async function cronTick(): Promise<void> {
     new Date(now).toISOString(),
     staleBefore(now),
   );
+  // An upload that stopped part-way, as when the page was closed, never says which file is its last.
+  const held = await all<{ batch_id: string }>("select batch_id from batch_notice where batch_id >= ? and batch_id < 'hold;' and at < ?", HOLD, new Date(now - HOLD_MAX_MS).toISOString());
+  for (const h of held) await releaseBatchNotice(h.batch_id.slice(HOLD.length)).catch((err) => console.error("batch email failed", h.batch_id, err));
   if (getEnv().GRADING_QUEUE) {
     // The safety net: if files wait while slots are free (a wake-up was lost, grading was paused and can
     // go on, or a retry is due), wake that many consumers.

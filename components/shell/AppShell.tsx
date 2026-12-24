@@ -9,6 +9,7 @@ import { Logo, LogoMark } from "@/components/ui/Logo";
 import { ActionMenu } from "@/components/ui/Menu";
 import { Sheet } from "@/components/ui/Sheet";
 import { authClient } from "@/lib/client/auth-client";
+import { useRefreshOnArrival } from "@/lib/client/pushFresh";
 import { initials } from "@/lib/shared/format";
 import type { CourseSummary, Me } from "@/lib/shared/types";
 
@@ -209,6 +210,7 @@ export function AppShell({
 }) {
   const pathname = usePathname() || "/";
   const current = useCurrentCourse(courses, pathname);
+  useRefreshOnArrival();
   const [rail, setRail] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 

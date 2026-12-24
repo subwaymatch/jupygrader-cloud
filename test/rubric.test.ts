@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveTotal, parseRows, pointsMismatch, quickItemize, rowsTotal, rubricProblem, scaleRows, serializeRows } from "@/lib/shared/rubric";
+import { effectiveTotal, gradeBands, parseRows, pointsMismatch, quickItemize, rowsTotal, rubricProblem, scaleRows, serializeRows } from "@/lib/shared/rubric";
 
 describe("rubric parsing", () => {
   it("parses 'Name (N pts): description' lines, with indented continuations", () => {
@@ -25,6 +25,13 @@ describe("rubric parsing", () => {
     ]);
     expect(quickItemize("Just a paragraph about grading")).toEqual([]);
   });
+
+  it("quickItemize leaves the whole rubric to the AI when it can't read every line", () => {
+    expect(quickItemize("Load the data (5 pts)\nFit the model (8 pts)\nResidual plot: 4\nInterpretation, three")).toEqual([]);
+    expect(quickItemize("Residual plot: 4\nLoad the data (5 pts)")).toEqual([]);
+    expect(quickItemize("Homework rubric\n\nLoad the data (5 pts)\nFit the model (8 pts)").map((r) => r.name)).toEqual(["Load the data", "Fit the model"]);
+    expect(quickItemize(Array.from({ length: 24 }, (_, i) => `Question ${i + 1}\t2 pts`).join("\n"))).toHaveLength(24);
+  });
 });
 
 describe("points", () => {
@@ -32,6 +39,13 @@ describe("points", () => {
     expect(effectiveTotal("")).toBe(100);
     expect(effectiveTotal("37.3")).toBe(37.5);
     expect(effectiveTotal("-4")).toBe(100);
+    expect(effectiveTotal("0.2")).toBe(0.5);
+  });
+
+  it("puts every possible score in exactly one grade range", () => {
+    for (const points of [5, 7, 13, 20, 37.5, 100])
+      for (let score = 0; score <= points; score += 0.5) expect(gradeBands(points).filter((b) => score >= b.from && score <= b.to)).toHaveLength(1);
+    expect(gradeBands(7).map((b) => [b.from, b.to])).toEqual([[0, 4], [4.5, 5.5], [6, 7]]);
   });
 
   it("scales items to a total in half points, fixing rounding on the largest item", () => {

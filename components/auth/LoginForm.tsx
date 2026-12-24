@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { authClient } from "@/lib/client/auth-client";
+import { localPath } from "@/lib/shared/url";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -16,7 +17,7 @@ export function LoginForm({ next, initialError, openReg }: { next?: string; init
   const [error, setError] = useState(initialError || "");
   const [busy, setBusy] = useState(false);
   const [magicSent, setMagicSent] = useState(false);
-  const dest = next && next.startsWith("/") && !next.startsWith("//") ? next : "/app/courses";
+  const dest = localPath(next, "/app/courses");
 
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();

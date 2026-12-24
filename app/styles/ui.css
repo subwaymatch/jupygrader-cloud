@@ -584,6 +584,10 @@
   transform: translateX(-50%);
   outline: none;
 }
+/* Clear of the Save button in a bar along the bottom, which sits a little higher at the end of the page. */
+body:has(.save-bar) .toast-viewport {
+  bottom: 156px;
+}
 .toast {
   position: absolute;
   left: 0;

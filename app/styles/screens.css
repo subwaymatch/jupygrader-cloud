@@ -1311,6 +1311,43 @@
   text-decoration: line-through;
   font-size: 13px;
 }
+.comment {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.comment > :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 8px;
+}
+.comment > :last-child {
+  margin-bottom: 0;
+}
+.comment :is(h1, h2, h3, h4) {
+  margin: 0 0 4px;
+  font-size: inherit;
+  font-weight: 600;
+}
+.comment :is(ul, ol) {
+  padding-left: 20px;
+}
+.comment code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(17, 24, 39, 0.06);
+}
+.comment pre {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(17, 24, 39, 0.05);
+  overflow-x: auto;
+  line-height: 1.5;
+}
+.comment pre code {
+  padding: 0;
+  background: none;
+}
 .crit__comment {
   color: var(--c-text-2);
   line-height: 1.55;
@@ -1431,7 +1468,7 @@
 }
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 48px;
 }
 .two-col > .section + .section {
@@ -1470,13 +1507,14 @@
   margin-top: 6px;
 }
 .bars__labels span {
-  flex: 1;
-  text-align: center;
+  flex: 1 1 0;
+  min-width: 0;
+  /* A label can be a little wider than its bar, so it spreads evenly to both sides. */
+  display: flex;
+  justify-content: center;
   font-size: 12.5px;
   color: var(--c-muted);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .meter {
   height: 6px;
@@ -1524,7 +1562,7 @@
 }
 .inv-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 80px 100px 70px auto;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 80px 100px 70px 28px;
   gap: 12px;
   align-items: center;
   padding: 10px 4px;
@@ -1963,7 +2001,7 @@
   }
   .results__grid,
   .two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
   .role-cards {
@@ -2049,6 +2087,10 @@
   }
   .inv-row--head {
     display: none;
+  }
+  /* There's room for every other week, counting back from this one. */
+  .bars__labels span:nth-last-child(even) {
+    visibility: hidden;
   }
   .inv-row > .inv-course,
   .inv-row > .inv-meta {

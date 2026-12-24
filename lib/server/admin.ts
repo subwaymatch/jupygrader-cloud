@@ -74,7 +74,7 @@ export async function overviewData() {
       const t = Date.parse(g.graded_at);
       return t >= start && t < start + 7 * 86400_000;
     }).length;
-    return { start: new Date(start).toISOString(), n, current: i === 8 };
+    return { start: new Date(start).toISOString().slice(0, 10), n, current: i === 8 };
   });
 
   const queue = (await first<{ q: number; g: number; f: number }>(

@@ -98,7 +98,8 @@ export async function notifyAdminsOfRequest(name: string, email: string) {
 
 const INVITE_DAYS = 14;
 
-export type InviteResult = { added: string[]; invited: string[]; skipped: { email: string; reason: string }[] };
+/** `unsent` lists the invited people whose email couldn't be sent, so they need their link another way. */
+export type InviteResult = { added: string[]; invited: string[]; unsent: string[]; skipped: { email: string; reason: string }[] };
 
 /**
  * Adds people to a course. People with an account join right away; everyone
@@ -112,7 +113,7 @@ export async function inviteToCourse(opts: {
   message: string;
   by: Me;
 }): Promise<InviteResult> {
-  const out: InviteResult = { added: [], invited: [], skipped: [] };
+  const out: InviteResult = { added: [], invited: [], unsent: [], skipped: [] };
   const now = new Date();
   const settings = await getSettings();
   for (const raw of opts.emails) {
@@ -188,8 +189,9 @@ export async function inviteToCourse(opts: {
         expires,
       );
     }
-    await sendInviteEmail({ email, token, courseName: opts.courseName, role: opts.role, message: opts.message, inviter: opts.by.name });
+    const { sent } = await sendInviteEmail({ email, token, courseName: opts.courseName, role: opts.role, message: opts.message, inviter: opts.by.name });
     out.invited.push(email);
+    if (!sent) out.unsent.push(email);
   }
   if (out.added.length || out.invited.length) {
     const who = [...out.added, ...out.invited];

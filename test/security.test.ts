@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { regradeConfirm } from "@/components/assignment/confirmRegrade";
 import { pageCsp, withSecurityHeaders } from "@/lib/server/security-headers";
 import { apiOrigin, insecureApiAddress } from "@/lib/shared/constants";
-import { csvCell, toCsv } from "@/lib/shared/exports";
+import { csvCell, scoreColumns, toCsv } from "@/lib/shared/exports";
+import { renderMarkdown } from "@/lib/shared/markdown";
 
 describe("csvCell", () => {
   it("shows text that a spreadsheet would run as a formula as text", () => {
@@ -21,6 +22,21 @@ describe("csvCell", () => {
     expect(csvCell(-2)).toBe("-2");
     expect(csvCell(null)).toBe("");
     expect(toCsv([["file", "score"], ["=1+1.py", 3]])).toBe("file,score\r\n'=1+1.py,3\r\n");
+  });
+});
+
+describe("scoreColumns", () => {
+  it("keeps two rubric items with the same name apart", () => {
+    expect([...scoreColumns([{ name: "Style", earned: 3 }, { name: "Plots", earned: 4 }, { name: "Style", earned: 1 }])]).toEqual([["Style", 3], ["Plots", 4], ["Style (2)", 1]]);
+  });
+});
+
+describe("comments", () => {
+  it("render Markdown, with HTML and unsafe links kept as text", () => {
+    const html = renderMarkdown("Use `df.dropna()`.\nSee <img src=x onerror=alert(1)> and [this](javascript:alert(1))", true);
+    expect(html).toContain("<code>df.dropna()</code>.<br>");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("javascript:");
   });
 });
 

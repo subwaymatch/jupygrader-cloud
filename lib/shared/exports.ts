@@ -1,5 +1,6 @@
 import { escapeHtml as esc, renderMarkdown } from "./markdown";
 import { labelFor } from "./document";
+import { fmtFullDay } from "./format";
 import type { GradeResult, GradedMeta, Usage, ViewCell } from "./types";
 
 export type ExportContext = {
@@ -41,11 +42,14 @@ pre.err{background:#FFEDEC;border-color:#FFC2BF}
 .md{padding:4px 0}.md h1,.md h2,.md h3{letter-spacing:-.01em;line-height:1.3}
 .md table td,.md table th{border:1px solid #e5e7eb;padding:4px 8px}
 img.out{max-width:100%;height:auto;background:#fff}
-.fb{background:#E8F2FF;border:1px solid #AED3FF;border-radius:6px;padding:10px 14px;margin:8px 0 14px;white-space:pre-wrap}
+.fb{background:#E8F2FF;border:1px solid #AED3FF;border-radius:6px;padding:10px 14px;margin:8px 0 14px}
 .fb b{color:#046ECD}
+.c p,.c ul,.c ol{margin:4px 0}.c pre{margin:6px 0}.c :not(pre)>code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
 footer{margin-top:40px;color:#64748B;font-size:14px}
 @media (max-width:640px){.row{flex-direction:column;gap:2px}.row>.p{width:auto;text-align:left;padding:0}}
 `;
+
+const comment = (text: string) => renderMarkdown(text, true);
 
 function cellHtml(c: ViewCell): string {
   let o = "";
@@ -63,19 +67,19 @@ function cellHtml(c: ViewCell): string {
   } else if (c.t === "note") {
     o += `<div class="row"><span class="p"></span><div class="body m">${esc(c.text)}</div></div>`;
   }
-  if ("fb" in c && c.fb) o += `<div class="row"><span class="p"></span><div class="body"><div class="fb"><b>Feedback</b> ${esc(c.fb)}</div></div></div>`;
+  if ("fb" in c && c.fb) o += `<div class="row"><span class="p"></span><div class="body"><div class="fb c"><b>Feedback</b>${comment(c.fb)}</div></div></div>`;
   return o;
 }
 
 export function feedbackHtml(ctx: ExportContext, cells: ViewCell[]): string {
   const r = ctx.result;
   const crit = r.criteria
-    .map((c) => `<tr><td>${esc(c.name)}<div class="m">${esc(c.comment)}</div></td><td class="n">${c.earned} / ${c.pts}</td></tr>`)
+    .map((c) => `<tr><td>${esc(c.name)}<div class="m c">${comment(c.comment)}</div></td><td class="n">${c.earned} / ${c.pts}</td></tr>`)
     .join("");
-  const when = ctx.graded?.gradedAt ? new Date(ctx.graded.gradedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
+  const when = fmtFullDay(ctx.graded?.gradedAt, "UTC");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ctx.file)}: feedback</title><style>${CSS}</style></head><body><main>
 <section class="grade"><div class="m">${esc(ctx.courseName)} · ${esc(ctx.assignmentTitle)}</div><div class="m">${esc(ctx.file)}</div>
-<div class="score">${ctx.score} <span>/ ${ctx.points}</span></div><p>${esc(r.summary)}</p><table>${crit}</table></section>
+<div class="score">${ctx.score} <span>/ ${ctx.points}</span></div><div class="c">${comment(r.summary)}</div><table>${crit}</table></section>
 ${cells.map(cellHtml).join("\n")}
 <footer>Graded with AI${when ? " on " + esc(when) : ""}. Ask your instructor if something looks wrong.</footer>
 </main></body></html>`;
@@ -106,7 +110,7 @@ export function feedbackTxt(ctx: ExportContext, cells: ViewCell[]): string {
       P.push(where + "\n" + wrapText(c.fb, 72).map((l) => "  " + l).join("\n"));
     }
   }
-  const when = ctx.graded?.gradedAt ? new Date(ctx.graded.gradedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
+  const when = fmtFullDay(ctx.graded?.gradedAt, "UTC");
   P.push(rule, "Graded with AI" + (when ? " on " + when : "") + ". Ask your instructor if something looks wrong.");
   return P.join("\n\n").replace(/\n{3,}/g, "\n\n") + "\n";
 }
@@ -164,6 +168,17 @@ export function wrapText(text: string, n: number): string[] {
       }
       out.push(s);
     });
+  return out;
+}
+
+/** A result's rubric scores by column name. A second item with the same name gets its own column, "Style (2)". */
+export function scoreColumns(criteria: { name: string; earned: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const c of criteria) {
+    let name = c.name;
+    for (let n = 2; out.has(name); n++) name = `${c.name} (${n})`;
+    out.set(name, c.earned);
+  }
   return out;
 }
 

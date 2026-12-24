@@ -50,10 +50,20 @@ export function rowsTotal(rows: RubricRow[]): number {
   return half(namedRows(rows).reduce((a, r) => a + (+r.pts || 0), 0));
 }
 
-/** The assignment total; a blank or invalid value means 100. */
+/** The assignment total, in half points; a blank or invalid value means 100. */
 export function effectiveTotal(points: string | number | null | undefined): number {
   const v = +String(points ?? "").trim();
-  return v > 0 ? half(v) : 100;
+  return v > 0 ? Math.max(0.5, half(v)) : 100;
+}
+
+/** Score ranges for "Below 60%", "60–80%" and "80% and up". Scores come in half points, so each range ends half a point before the next. */
+export function gradeBands(points: number): { label: string; from: number; to: number }[] {
+  const atLeast = (pct: number) => Math.ceil((points * 2 * pct) / 100) / 2;
+  return [
+    { label: "Below 60%", from: 0, to: atLeast(60) - 0.5 },
+    { label: "60–80%", from: atLeast(60), to: atLeast(80) - 0.5 },
+    { label: "80% and up", from: atLeast(80), to: points },
+  ];
 }
 
 /** Scales item points so they add up to `total`, keeping half-point steps. */
@@ -106,7 +116,10 @@ export function rubricProblem(opts: {
  */
 export function quickItemize(text: string): RubricRow[] {
   const parsed = parseRows(text);
-  if (parsed.length) return parsed;
+  // Every line has to be an item, or the ones that aren't would be lost without a word. A title on top is fine.
+  const all = rubricLines(text).filter((l) => l.trim());
+  const title = all.length > 1 && !parseRows(all[0]).length && !/\d\s*(?:%|pts?|points?|marks?)?\W*$/i.test(all[0]) ? 1 : 0;
+  if (parsed.length && parsed.length === all.length - title) return parsed;
   const clean = (x: string) => x.replace(/^[\s,:;.\-|]+|[\s,:;\-|]+$/g, "").replace(/\s{2,}/g, " ");
   const cap = (x: string) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
   const lines = text
@@ -117,8 +130,7 @@ export function quickItemize(text: string): RubricRow[] {
         .replace(/\t+/g, " | ")
         .trim(),
     )
-    .filter((l) => l.length > 2)
-    .slice(0, 20);
+    .filter((l) => l.length > 2);
   const items = lines.map((l) => {
     const m =
       l.match(/\(?\s*(\d+(?:\.\d+)?)\s*(?:pts?|points?|marks?)\s*\)?/i) || l.match(/\/\s*(\d+(?:\.\d+)?)\b/);
