@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { anthropicBaseUrl, anthropicChatJson, toAnthropicRequest } from "@/lib/server/ai-anthropic";
-import { AiError } from "@/lib/server/ai-shared";
+import { AiError, parseJsonContent } from "@/lib/server/ai-shared";
 import { costOf, defaultSettings, type SiteSettingsWithKey } from "@/lib/server/settings";
 
 const settings: SiteSettingsWithKey = {
@@ -162,5 +162,19 @@ describe("cost", () => {
     // 1M uncached input at $1 (of which 0.5M written to cache, +25%), 1M cached at $0.10, 1M output at $5.
     expect(costOf({ input: 2_000_000, cached: 1_000_000, cacheWrite: 500_000, output: 1_000_000 }, rates)).toBeCloseTo(6.225);
     expect(costOf({ input: 2_000_000, cached: 1_000_000, output: 1_000_000 }, rates)).toBeCloseTo(6.1);
+  });
+});
+
+describe("parseJsonContent", () => {
+  it("finds the JSON in a fence or between other text", () => {
+    expect(parseJsonContent('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(parseJsonContent('Here it is: {"a":1} Done.')).toEqual({ a: 1 });
+  });
+
+  it("asks for a retry when a reply can't be read, cut short or not JSON at all", () => {
+    for (const bad of ['{"a": {"b": 1}, "c": "unfini', "Sorry, no.", "", "}{"]) {
+      expect(() => parseJsonContent(bad)).toThrow(AiError);
+      expect(() => parseJsonContent(bad)).toThrow(/valid JSON/);
+    }
   });
 });

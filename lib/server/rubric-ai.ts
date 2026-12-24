@@ -31,7 +31,7 @@ type RawItems = { items?: { name?: string; points?: number; description?: string
 function toRows(raw: RawItems): RubricRow[] {
   return (raw.items || [])
     .filter((i) => (i.name || "").trim())
-    .slice(0, 25)
+    .slice(0, 40)
     .map((i) => ({ name: String(i.name).trim(), pts: String(Math.max(0, Math.round((Number(i.points) || 0) * 2) / 2)), desc: String(i.description || "").trim() }));
 }
 

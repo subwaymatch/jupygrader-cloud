@@ -133,7 +133,16 @@ export type Me = {
 
 /** A rendered cell of a submitted file, for the split view, previews and the student page. */
 export type ViewCell =
-  | { t: "md"; text: string; ref?: string; prompt?: string; fb?: string; plain?: boolean }
+  | {
+      t: "md";
+      text: string;
+      ref?: string;
+      prompt?: string;
+      fb?: string;
+      plain?: boolean;
+      /** The text as HTML, when the server rendered it because it has math. */
+      html?: string;
+    }
   | {
       t: "code";
       src: string;
@@ -158,7 +167,6 @@ export type SubmissionDetail = SubmissionListItem & {
   graded: GradedMeta | null;
   usage: Usage | null;
   history: HistoryEntry[];
-  studentSet: boolean;
   cells: ViewCell[];
   refLabels: Record<string, string>;
   /** The graded notebook as nbconvert HTML, for the feedback page; null shows `cells` instead. */

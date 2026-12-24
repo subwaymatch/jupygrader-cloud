@@ -3,12 +3,11 @@ import { logActivity } from "@/lib/server/activity";
 import { first, run } from "@/lib/server/db";
 import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
 import { requireUser } from "@/lib/server/session";
+import { otherTeachers } from "@/lib/server/teachers";
 
 type Ctx = { params: Promise<{ id: string; userId: string }> };
 
-async function teacherCount(courseId: string) {
-  return (await first<{ n: number }>("select count(*) n from enrollment where course_id = ? and role = 'Teacher'", courseId))?.n ?? 0;
-}
+const NEEDS_TEACHER = "A course needs at least one Teacher. Add another Teacher first.";
 
 export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   const me = await requireUser(req);
@@ -22,7 +21,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
     userId,
   );
   if (!m) throw notFound("That person isn't in this course.");
-  if (m.role === "Teacher" && role === "Grader" && (await teacherCount(id)) <= 1) throw badRequest("A course needs at least one Teacher.");
+  if (m.role === "Teacher" && role === "Grader" && !(await otherTeachers(id, userId))) throw badRequest(NEEDS_TEACHER);
   await run("update enrollment set role = ? where course_id = ? and user_id = ?", role, id, userId);
   await logActivity({ type: "people", user: me, courseId: id, text: `Changed ${m.name}'s role in ${course.name} from ${m.role} to ${role}` });
   return Response.json({ ok: true });
@@ -38,7 +37,7 @@ export const DELETE = handle(async (req: Request, ctx: Ctx) => {
     userId,
   );
   if (!m) throw notFound("That person isn't in this course.");
-  if (m.role === "Teacher" && (await teacherCount(id)) <= 1) throw badRequest("A course needs at least one Teacher.");
+  if (m.role === "Teacher" && !(await otherTeachers(id, userId))) throw badRequest(NEEDS_TEACHER);
   await run("delete from enrollment where course_id = ? and user_id = ?", id, userId);
   await logActivity({ type: "people", user: me, courseId: id, text: `Removed ${m.name} from ${course.name}` });
   return Response.json({ ok: true });

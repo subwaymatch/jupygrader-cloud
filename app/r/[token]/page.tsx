@@ -2,11 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StudentNotebook } from "@/components/notebook/NotebookFrame";
 import { NotebookView } from "@/components/notebook/NotebookView";
+import { Comment } from "@/components/ui/Comment";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Logo } from "@/components/ui/Logo";
 import { Mascot } from "@/components/ui/Mascot";
 import { getCourseAccess } from "@/lib/server/access";
 import { parseJson } from "@/lib/server/db";
+import { withMath } from "@/lib/server/notebook-math";
 import { currentUser } from "@/lib/server/session";
 import { sharedSubmission } from "@/lib/server/share";
 import { submissionDoc } from "@/lib/server/storage";
@@ -51,9 +54,8 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const result = parseJson<GradeResult>(sub.result, { criteria: [], comments: [], summary: "", confidence: "high", lowReason: "" });
   const graded = parseJson<GradedMeta | null>(sub.graded_meta, null);
   const doc = await submissionDoc(sub);
-  const cells = docViewCells(doc, result.comments);
+  const cells = withMath(docViewCells(doc, result.comments));
   const labels = refLabels(doc);
-  const when = graded?.gradedAt ? new Date(graded.gradedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
   const fbFormat = sub.kind === "notebook" ? "ipynb" : "html";
   // Graded notebooks show their nbconvert HTML, feedback cells included, once it has been made.
   const htmlVersion = await notebookHtmlVersion(sub, asg);
@@ -86,8 +88,12 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             <span className="fb-score__n">{fmtScore(sub.score)}</span>
             <span className="fb-score__of">/ {asg.points}</span>
           </div>
-          {when && <span className="muted">Graded {when}</span>}
-          <p style={{ lineHeight: 1.65 }}>{result.summary}</p>
+          {graded?.gradedAt && (
+            <span className="muted">
+              Graded <LocalTime iso={graded.gradedAt} format="fullDay" />
+            </span>
+          )}
+          <Comment text={result.summary} />
         </div>
 
         <section className="student-card">
@@ -101,7 +107,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                     {c.earned} / {c.pts}
                   </span>
                 </div>
-                {c.comment && <span className="crit__comment">{c.comment}</span>}
+                {c.comment && <Comment className="crit__comment" text={c.comment} />}
                 {c.refs.length > 0 && (
                   <div className="crit__chips">
                     <span>See</span>
@@ -126,11 +132,11 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             </a>
           </div>
           {htmlVersion ? (
-            <div className="student-card" style={{ padding: 0, overflow: "hidden" }}>
+            <div>
               <StudentNotebook src={`/r/${token}/download?format=html&inline=1&v=${htmlVersion}`} />
             </div>
           ) : (
-            <div className="student-card" style={{ background: "var(--c-bg-subtle)", boxShadow: "none", padding: "16px 0" }}>
+            <div>
               <NotebookView cells={cells} scope="nb" />
             </div>
           )}

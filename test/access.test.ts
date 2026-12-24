@@ -1,15 +1,17 @@
 // Who can reach what through the API. Each route runs for real against an in-memory database;
 // only the session is stood in for (test/helpers/seed.ts).
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { first } from "@/lib/server/db";
+import { first, run } from "@/lib/server/db";
 import { resetEnv } from "./helpers/env";
 import { addAssignment, addCourse, addSubmission, addUser, params, request, tokenOf } from "./helpers/seed";
 
 vi.mock("@/lib/server/session", async () => (await import("./helpers/seed")).sessionMock());
 
+import * as accountRoute from "@/app/api/account/route";
 import * as settingsRoute from "@/app/api/admin/settings/route";
 import * as adminUserRoute from "@/app/api/admin/users/[id]/route";
 import * as actionsRoute from "@/app/api/assignments/[id]/actions/route";
+import * as zipRoute from "@/app/api/assignments/[id]/download/route";
 import * as duplicateRoute from "@/app/api/assignments/[id]/duplicate/route";
 import * as gradesRoute from "@/app/api/assignments/[id]/grades/route";
 import * as assignmentRoute from "@/app/api/assignments/[id]/route";
@@ -79,6 +81,32 @@ describe("reading a course's work", () => {
     expect(
       await statuses(everyone, (u) => downloadRoute.GET(request(u, "GET", "/api/submissions/s1/download?format=json"), params({ id: "s1" }))),
     ).toEqual(readable);
+  });
+
+  it("the chosen files' grades and a zip, by their ids", async () => {
+    await addSubmission("s2", "a1");
+    const grades = (user: string | null, body: unknown) => gradesRoute.POST(request(user, "POST", "/api/assignments/a1/grades", body), params({ id: "a1" }));
+    const zip = (user: string | null, body: unknown) => zipRoute.POST(request(user, "POST", "/api/assignments/a1/download?format=txt", body), params({ id: "a1" }));
+    expect(await statuses(everyone, (u) => grades(u, { ids: ["s1"] }))).toEqual(readable);
+    expect(await statuses(everyone, (u) => zip(u, { ids: ["s1"] }))).toEqual(readable);
+    const rows = (await (await grades("gary", { ids: ["s2", "sb"] })).text()).trim().split("\r\n");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatch(/^s2\.py,graded,/);
+    for (const body of [{}, { ids: [] }, { ids: [1] }]) expect((await grades("gary", body)).status).toBe(400);
+  });
+
+  it("has students' names only for files from Canvas", async () => {
+    await run("update submission set student = 'Left over' where id = 's1'");
+    const csv = async () => (await gradesRoute.GET(request("tess", "GET", "/api/assignments/a1/grades"), params({ id: "a1" }))).text();
+    const json = async () => (await downloadRoute.GET(request("tess", "GET", "/api/submissions/s1/download?format=json"), params({ id: "s1" }))).json() as Promise<Record<string, unknown>>;
+    const item = async () => ((await (await listRoute.GET(request("tess", "GET", "/api/assignments/a1/submissions"), params({ id: "a1" }))).json()) as { items: { student: string }[] }).items[0];
+    expect(await csv()).not.toMatch(/student,|Left over/);
+    expect(await json()).not.toHaveProperty("student");
+    expect((await item()).student).toBe("");
+    await run("update submission set student = 'Ada Lovelace', canvas_user_id = '7' where id = 's1'");
+    expect(await csv()).toMatch(/file,student,[\s\S]*Ada Lovelace/);
+    expect(await json()).toHaveProperty("student", "Ada Lovelace");
+    expect((await item()).student).toBe("Ada Lovelace");
   });
 
   it("gives nothing away about another course's files, whatever the route", async () => {
@@ -152,6 +180,13 @@ describe("managing a course", () => {
   });
 });
 
+describe("invitations", () => {
+  it("says whose email couldn't be sent", async () => {
+    const r = await invitesRoute.POST(request("olga", "POST", "/api/courses/B/invites", { emails: "new@school.test", role: "Grader" }), params({ id: "B" }));
+    expect(await r.json()).toEqual({ added: [], invited: ["new@school.test"], unsent: ["new@school.test"], skipped: [] });
+  });
+});
+
 describe("an archived course", () => {
   it("can be read but not changed, even by its teacher or an administrator", async () => {
     for (const who of ["tess", "ada"]) {
@@ -179,6 +214,39 @@ describe("site administration", () => {
     expect((await first<{ isAdmin: number }>(`select isAdmin from "user" where id = 'tess'`))?.isAdmin).toBe(0);
   });
 
+  it("a course keeps its only Teacher, whichever way their role would go", async () => {
+    const patch = (body: unknown) => adminUserRoute.PATCH(request("ada", "PATCH", "/api/admin/users/olga", body), params({ id: "olga" }));
+    const role = async () => (await first<{ role: string }>("select role from enrollment where course_id = 'B' and user_id = 'olga'"))?.role;
+    expect((await patch({ action: "enroll", courseId: "B", role: "Grader" })).status).toBe(400);
+    expect((await patch({ action: "unenroll", courseId: "B" })).status).toBe(400);
+    expect(await role()).toBe("Teacher");
+    await run("insert into enrollment (course_id, user_id, role, created_at) values ('B', 'tess', 'Teacher', '')");
+    expect((await patch({ action: "enroll", courseId: "B", role: "Grader" })).status).toBe(200);
+    expect(await role()).toBe("Grader");
+  });
+
+  it("a deactivated Teacher doesn't count as a course's Teacher", async () => {
+    // dana is a Teacher in A, but deactivated.
+    const member = (method: "PATCH" | "DELETE", user: string) =>
+      memberRoute[method](request("tess", method, `/api/courses/A/members/${user}`, method === "PATCH" ? { role: "Grader" } : undefined), params({ id: "A", userId: user }));
+    expect((await member("PATCH", "tess")).status).toBe(400);
+    expect((await member("DELETE", "tess")).status).toBe(400);
+    expect((await adminUserRoute.PATCH(request("ada", "PATCH", "/api/admin/users/tess", { action: "unenroll", courseId: "A" }), params({ id: "tess" }))).status).toBe(400);
+    expect((await adminUserRoute.PATCH(request("ada", "PATCH", "/api/admin/users/tess", { action: "remove" }), params({ id: "tess" }))).status).toBe(400);
+    expect((await accountRoute.DELETE(request("tess", "DELETE", "/api/account"))).status).toBe(400);
+    // The other way round, tess can still run it.
+    expect((await member("DELETE", "dana")).status).toBe(200);
+  });
+
+  it("logs the settings that changed, by name", async () => {
+    const save = (body: unknown) => settingsRoute.PUT(request("ada", "PUT", "/api/admin/settings", body));
+    const last = async () => (await first<{ text: string }>("select text from activity where type = 'settings' order by at desc, rowid desc limit 1"))?.text;
+    await save({ concurrency: 3, capOn: true });
+    expect(await last()).toBeUndefined();
+    await save({ concurrency: 5, capOn: true, canvasUrl: "https://canvas.school.test" });
+    expect(await last()).toBe("Changed site settings: files graded at once, Canvas address");
+  });
+
   it("the last administrator can't be deactivated or deleted, and nobody deactivates themselves", async () => {
     await addUser("bea", { admin: true });
     expect((await adminUserRoute.PATCH(request("ada", "PATCH", "/api/admin/users/ada", { action: "deactivate" }), params({ id: "ada" }))).status).toBe(400);
@@ -196,6 +264,13 @@ describe("student links", () => {
   it("open without an account, for a graded file that isn't waiting for review", async () => {
     expect((await open(tokenOf("s1"))).status).toBe(200);
     expect((await open("not-a-real-token")).status).toBe(404);
+  });
+
+  it("don't say what the AI gave before a grader changed the score", async () => {
+    await run("update submission set score = 17, ai_score = 3.5, overridden = 1 where id = 's1'");
+    const text = await (await open(tokenOf("s1"))).text();
+    expect(text).toContain("Score: 17 / 20\n");
+    expect(text).not.toMatch(/3\.5|changed/);
   });
 
   it("stay closed to students while a flagged file hasn't been reviewed", async () => {

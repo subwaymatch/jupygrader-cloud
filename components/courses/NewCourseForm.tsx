@@ -7,9 +7,12 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/Button";
+import { UNSAVED_CHANGES, useLeaveGuard } from "@/components/ui/LeaveGuard";
 import { Select } from "@/components/ui/Select";
+import { unsentNote } from "@/components/people/inviteLink";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import type { Role } from "@/lib/shared/constants";
 import { addYears, fmtLongDay, todayIso } from "@/lib/shared/format";
 
@@ -29,13 +32,19 @@ export function NewCourseForm({ retentionLabel }: { retentionLabel: string }) {
   const maxEnd = addYears(from, 1);
   const dateError = end && start && end < start ? "The end date must be after the start date." : end && end > maxEnd ? "A course can last up to one year." : "";
 
+  // Anything entered so far. Creating the course moves on without asking.
+  useLeaveGuard(!busy && !!(name.trim() || start || end || message.trim() || rows.some((r) => r.email.trim())), {
+    ...UNSAVED_CHANGES,
+    body: "This course hasn't been created yet. What you've entered will be lost if you leave.",
+  });
+
   async function create() {
     if (!name.trim()) return setNameError("Give the course a name.");
     if (dateError) return;
     setBusy(true);
     setError("");
     try {
-      const res = await api<{ id: string; invites: { added: string[]; invited: string[]; skipped: { email: string; reason: string }[] } | null }>(
+      const res = await api<{ id: string; invites: { added: string[]; invited: string[]; unsent: string[]; skipped: { email: string; reason: string }[] } | null }>(
         "/api/courses",
         { body: { name, start, end, invites: rows.filter((r) => r.email.trim()), message } },
       );
@@ -43,8 +52,8 @@ export function NewCourseForm({ retentionLabel }: { retentionLabel: string }) {
       const n = inv ? inv.added.length + inv.invited.length : 0;
       toast(n ? `Course created. ${n} ${n === 1 ? "person" : "people"} invited.` : "Course created");
       if (inv?.skipped.length) toast(`Skipped ${inv.skipped.map((s) => `${s.email} (${s.reason})`).join(", ")}`, { error: true, timeout: 9000 });
-      router.push(`/app/courses/${res.id}`);
-      router.refresh();
+      if (inv?.unsent.length) toast(unsentNote(inv.unsent), { error: true, timeout: 12_000 });
+      pushFresh(router, `/app/courses/${res.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -58,7 +67,7 @@ export function NewCourseForm({ retentionLabel }: { retentionLabel: string }) {
           <Icon name="arrowLeft" size={14} />
           Back to courses
         </Link>
-        <h1 className="h1">Add course</h1>
+        <h1 className="h1">New course</h1>
         <p className="lede">You&apos;ll be the course Teacher. Add assignments next, then invite graders to help.</p>
       </div>
       <Field

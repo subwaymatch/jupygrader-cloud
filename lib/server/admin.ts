@@ -74,7 +74,7 @@ export async function overviewData() {
       const t = Date.parse(g.graded_at);
       return t >= start && t < start + 7 * 86400_000;
     }).length;
-    return { start: new Date(start).toISOString(), n, current: i === 8 };
+    return { start: new Date(start).toISOString().slice(0, 10), n, current: i === 8 };
   });
 
   const queue = (await first<{ q: number; g: number; f: number }>(
@@ -83,7 +83,7 @@ export async function overviewData() {
 
   const courseRows = await Promise.all(
     active.slice(0, 8).map(async (c) => {
-      const t = await all<{ name: string }>(`select u.name from enrollment e join "user" u on u.id = e.user_id where e.course_id = ? and e.role = 'Teacher' order by u.name`, c.id);
+      const t = await all<{ name: string }>(`select u.name from enrollment e join "user" u on u.id = e.user_id where e.course_id = ? and e.role = 'Teacher' and u.status = 'active' order by u.name`, c.id);
       const n = (await first<{ n: number }>("select count(*) n from submission s join assignment a on a.id = s.assignment_id where a.course_id = ? and s.status = 'graded'", c.id))?.n ?? 0;
       return { id: c.id, name: c.name, teachers: t.map((x) => x.name), graded: n, endDate: c.end_date };
     }),

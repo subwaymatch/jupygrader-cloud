@@ -12,11 +12,13 @@ import { EmptyState, Mascot } from "@/components/ui/Mascot";
 import { ActionMenu, type MenuEntry } from "@/components/ui/Menu";
 import { Pager, pageSlice } from "@/components/ui/Pager";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
+import { api, copyText, downloadFile, downloadUrl, errorMessage } from "@/lib/client/api";
 import { STATUS, type FileKind } from "@/lib/shared/constants";
 import { downloadFormats } from "@/lib/shared/document";
-import { fmtScore, fmtTokens, fmtUsd, plural } from "@/lib/shared/format";
+import { fmtScore, fmtTokens, fmtUsd, median, plural } from "@/lib/shared/format";
+import { gradeBands } from "@/lib/shared/rubric";
 import type { AssignmentData, SubmissionListItem } from "@/lib/shared/types";
+import { uploadOrder } from "@/lib/shared/uploads";
 import { stageFiles, type StageProgress, type Staged } from "./staging";
 import { UploadDialog } from "./UploadDialog";
 import type { useSubmissions } from "./useSubmissions";
@@ -44,6 +46,9 @@ const TABS: { id: Tab; label: string; icon: IconName; test: (s: SubmissionListIt
 
 const KIND_LABEL: Record<FileKind, string> = { notebook: "Notebooks", code: "Code", doc: "Documents", data: "Data", image: "Images", other: "Other" };
 const STATUS_ORDER = { grading: 0, queued: 1, failed: 2, graded: 3, skipped: 4, cancelled: 5 } as const;
+
+/** Shown exactly: rounding it to a half, like a score, would change it. */
+const fmtMedian = (n: number) => String(+n.toFixed(2));
 
 const fileHref = (id: string) => `/app/submissions/${id}`;
 // Feedback opens in a new tab (app/submissions/[id]).
@@ -82,6 +87,7 @@ export function SubmissionsTab({
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "uploaded", dir: "desc" });
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [preparing, setPreparing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [lo, setLo] = useState("");
   const [hi, setHi] = useState("");
@@ -137,11 +143,13 @@ export function SubmissionsTab({
       return true;
     });
     const dir = sort.dir === "asc" ? 1 : -1;
+    const upload = uploadOrder(items);
     out.sort((a, b) => {
       if (sort.key === "file") return a.file.localeCompare(b.file) * dir;
       if (sort.key === "status") return (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) * dir;
       if (sort.key === "grade") return ((a.score ?? -1) - (b.score ?? -1)) * dir;
-      return (a.uploadedAt < b.uploadedAt ? -1 : a.uploadedAt > b.uploadedAt ? 1 : a.file.localeCompare(b.file)) * dir;
+      // Newest upload first, but a class sent together is in order by name either way.
+      return (upload.get(a.id)! - upload.get(b.id)!) * dir || a.file.localeCompare(b.file);
     });
     return out;
   }, [items, tab, search, lo, hi, review, kinds, hash, sort]);
@@ -158,8 +166,7 @@ export function SubmissionsTab({
   const real = items.filter((s) => s.status !== "skipped" && s.status !== "cancelled").length;
   const dupN = counts.skipped;
   const avg = graded.length ? graded.reduce((a, s) => a + (s.score ?? 0), 0) / graded.length : null;
-  const sorted = graded.map((s) => s.score ?? 0).sort((a, b) => a - b);
-  const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null;
+  const mid = median(graded.map((s) => s.score ?? 0));
 
   // ----- Uploads -----
   // The upload dialog opens right away and shows progress while the files are read.
@@ -323,7 +330,17 @@ export function SubmissionsTab({
       return n;
     });
 
-  const zipUrl = (format: string, ids: string[]) => `/api/assignments/${asg.id}/download?format=${format}${ids.length ? "&ids=" + ids.join(",") : ""}`;
+  async function download(what: string, files: SubmissionListItem[]) {
+    setPreparing(true);
+    try {
+      await downloadFile(`/api/assignments/${asg.id}/${what}`, files.map((s) => s.id));
+    } catch (err) {
+      toast(errorMessage(err), { error: true });
+    } finally {
+      setPreparing(false);
+    }
+  }
+  const zip = (format: string, files: SubmissionListItem[]) => download(`download?format=${format}`, files);
 
   const sortBtn = (key: SortKey, label: string) => (
     <button
@@ -407,7 +424,7 @@ export function SubmissionsTab({
         <>
           {sel.size === 0 ? (
             <div className="stack" style={{ gap: 12 }}>
-              <div className="pills" role="tablist" aria-label="Filter by status">
+              <div className="pills pills--plain" role="tablist" aria-label="Filter by status">
                 {TABS.filter((t) => t.id === "all" || counts[t.id] > 0 || tab === t.id).map((t) => (
                   <button key={t.id} role="tab" className="pill" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
                     <Icon name={t.icon} size={14} />
@@ -427,7 +444,7 @@ export function SubmissionsTab({
                       Average {avg.toFixed(1)} / {asg.points}
                     </span>
                   )}
-                  {median !== null && <span>Median {fmtScore(median)}</span>}
+                  {mid !== null && <span>Median {fmtMedian(mid)}</span>}
                   {graded.length > 0 && (
                     <a
                       href="#results"
@@ -461,21 +478,21 @@ export function SubmissionsTab({
                 <ActionMenu
                   align="start"
                   trigger={
-                    <button className="act" disabled={!selected.length}>
+                    <button className="act" disabled={!selected.length || preparing}>
                       <Icon name="download" size={15} />
-                      Download
+                      {preparing ? "Preparing…" : "Download"}
                     </button>
                   }
                   items={[
                     selGraded.length > 0 && { type: "heading", label: `With feedback (${selGraded.length} graded)` },
-                    selGraded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => downloadUrl(zipUrl("best", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => downloadUrl(zipUrl("html", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => downloadUrl(zipUrl("txt", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => downloadUrl(zipUrl("json", selGraded.map((s) => s.id))) },
+                    selGraded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => zip("best", selGraded) },
+                    selGraded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => zip("html", selGraded) },
+                    selGraded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => zip("txt", selGraded) },
+                    selGraded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => zip("json", selGraded) },
                     { type: "heading", label: "Original" },
-                    { label: "Original files", icon: "file", hint: ".zip", onClick: () => downloadUrl(zipUrl("original", selected.map((s) => s.id))) },
+                    { label: "Original files", icon: "file", hint: ".zip", onClick: () => zip("original", selected) },
                     { type: "separator" },
-                    { label: "Grades", icon: "table", hint: ".csv", onClick: () => downloadUrl(`/api/assignments/${asg.id}/grades?ids=${selected.map((s) => s.id).join(",")}`) },
+                    { label: "Grades", icon: "table", hint: ".csv", onClick: () => download("grades", selected) },
                   ]}
                 />
                 {canGrade && (
@@ -498,8 +515,8 @@ export function SubmissionsTab({
                   title="Copy SHA-256 hashes"
                   aria-label="Copy SHA-256 hashes"
                   onClick={async () => {
-                    await copyText(selected.map((s) => `${s.sha256}  ${s.file}`).join("\n"));
-                    toast(`${plural(selected.length, "hash", "hashes")} copied`);
+                    const ok = await copyText(selected.map((s) => `${s.sha256}  ${s.file}`).join("\n"));
+                    toast(ok ? `${plural(selected.length, "hash", "hashes")} copied` : "Couldn't copy the hashes", { error: !ok });
                   }}
                 >
                   <Icon name="hash" size={15} />
@@ -546,14 +563,10 @@ export function SubmissionsTab({
                   <input className="input input--sm" type="number" min={0} max={asg.points} step={0.5} value={hi} onChange={(e) => setHi(e.target.value)} aria-label="Maximum grade" placeholder={String(asg.points)} />
                 </div>
                 <div className="toggle-chips">
-                  {[
-                    ["Below 60%", 0, asg.points * 0.6 - 0.5],
-                    ["60–80%", asg.points * 0.6, asg.points * 0.8 - 0.5],
-                    ["80% and up", asg.points * 0.8, asg.points],
-                  ].map(([label, a, b]) => {
-                    const on = lo === String(a) && hi === String(b);
+                  {gradeBands(asg.points).map(({ label, from, to }) => {
+                    const on = lo === String(from) && hi === String(to);
                     return (
-                      <button key={String(label)} className="toggle-chip" aria-pressed={on} onClick={() => (on ? (setLo(""), setHi("")) : (setLo(String(a)), setHi(String(b))))}>
+                      <button key={label} className="toggle-chip" aria-pressed={on} onClick={() => (on ? (setLo(""), setHi("")) : (setLo(String(from)), setHi(String(to))))}>
                         {label}
                       </button>
                     );
@@ -633,12 +646,12 @@ export function SubmissionsTab({
             </div>
             {pending.map((p) => (
               <div className="subs__row" key={p.key} role="row" style={{ cursor: "default" }}>
-                <span />
-                <div className="subs__file">
+                <span role="cell" />
+                <div className="subs__file" role="cell">
                   <span className="subs__name">{p.name}</span>
                   {p.error && <span className="subs__note subs__note--danger">{p.error}</span>}
                 </div>
-                <span className="status subs__status">
+                <span className="status subs__status" role="cell">
                   {p.error ? (
                     <>
                       <span className="dot" style={{ background: "var(--c-danger)" }} />
@@ -651,8 +664,10 @@ export function SubmissionsTab({
                     </>
                   )}
                 </span>
-                <span className="subs__grade muted">-</span>
-                <span />
+                <span className="subs__grade muted" role="cell">
+                  -
+                </span>
+                <span role="cell" />
               </div>
             ))}
             {pg.rows.map((s) => {
@@ -670,10 +685,10 @@ export function SubmissionsTab({
                     openFile(s.id);
                   }}
                 >
-                  <span onClick={(e) => e.stopPropagation()}>
+                  <span role="cell" onClick={(e) => e.stopPropagation()}>
                     <Checkbox checked={sel.has(s.id)} onChange={() => toggle(s.id)} ariaLabel={`Select ${s.file}`} />
                   </span>
-                  <div className="subs__file">
+                  <div className="subs__file" role="cell">
                     <span className="subs__name" title={s.file}>
                       {s.file}
                     </span>
@@ -686,7 +701,7 @@ export function SubmissionsTab({
                       </span>
                     )}
                   </div>
-                  <span className={"status subs__status" + (s.status === "grading" ? " status--grading" : "")}>
+                  <span className={"status subs__status" + (s.status === "grading" ? " status--grading" : "")} role="cell">
                     {s.status === "grading" ? (
                       <Icon name="loader" size={12} className="spin" style={{ color: st.color }} />
                     ) : (
@@ -694,7 +709,7 @@ export function SubmissionsTab({
                     )}
                     <span className="label">{st.label}</span>
                   </span>
-                  <span className="subs__grade">
+                  <span className="subs__grade" role="cell">
                     {s.status === "graded" ? fmtScore(s.score) : <span className="muted">-</span>}
                     {flagged && (
                       <span title={"Needs review. " + reviewReason(s)} aria-label="Needs review">
@@ -707,7 +722,7 @@ export function SubmissionsTab({
                       </span>
                     )}
                   </span>
-                  <div className="subs__acts">
+                  <div className="subs__acts" role="cell">
                     <div className="act-group" role="group">
                       {s.status === "graded" && (
                         <>
@@ -809,7 +824,7 @@ function Results({
   scores.forEach((v) => bins[Math.min(9, Math.floor((v / pts) * 10))]++);
   const max = Math.max(...bins) || 1;
   const n = scores.length;
-  const med = n % 2 ? scores[(n - 1) / 2] : (scores[n / 2 - 1] + scores[n / 2]) / 2;
+  const mid = median(scores)!;
   const avg = scores.reduce((a, b) => a + b, 0) / n;
   const rubric = asg.rubricMethod !== "none" ? asg.rubricRows.filter((r) => r.name.trim()) : [];
   const crit = rubric.map((r, i) => {
@@ -856,7 +871,7 @@ function Results({
                 </div>
                 <div className="stat">
                   <span className="stat__label">Median</span>
-                  <span className="stat__value">{fmtScore(med)}</span>
+                  <span className="stat__value">{fmtMedian(mid)}</span>
                 </div>
                 <div className="stat">
                   <span className="stat__label">Range</span>

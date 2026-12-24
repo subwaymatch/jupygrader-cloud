@@ -131,6 +131,7 @@ export function UploadDialog({
               />
               <span className="muted">
                 {uploads} of {ok + dups} selected
+                {uploads > toGrade && (toGrade ? `, ${plural(uploads - toGrade, "duplicate")} won't be graded` : ", all duplicates")}
               </span>
             </div>
           )}

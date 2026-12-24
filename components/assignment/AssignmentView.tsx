@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { useConfirmLeave } from "@/components/ui/LeaveGuard";
@@ -12,7 +12,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Mascot } from "@/components/ui/Mascot";
 import { ActionMenu } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
+import { api, copyText, downloadFile, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import { saveOrder } from "@/lib/client/sync";
 import { STYLES } from "@/lib/shared/constants";
 import { plural } from "@/lib/shared/format";
@@ -24,7 +25,13 @@ import { SubmissionsTab } from "./SubmissionsTab";
 import { browserNotifyOn } from "@/lib/client/notify";
 import { useSubmissions, type ListResponse } from "./useSubmissions";
 
-type Tab = "submissions" | "instructions" | "rubric" | "settings";
+const TABS = [
+  ["submissions", "Submissions", "files"],
+  ["instructions", "Instructions", "fileText"],
+  ["rubric", "Rubric", "listChecks"],
+  ["settings", "Settings", "sliders"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 function notifyDone(title: string, items: SubmissionListItem[]) {
   try {
@@ -67,7 +74,7 @@ export function AssignmentView({
   const params = useSearchParams();
   const confirm = useConfirm();
   const [asg, setAsg] = useState(initialAsg);
-  const tab = (params.get("tab") as Tab) || "submissions";
+  const tab = TABS.find(([id]) => id === params.get("tab"))?.[0] ?? "submissions";
   const list = useSubmissions(asg.id, initialList, (items) => notifyDone(asg.title, items));
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -95,6 +102,16 @@ export function AssignmentView({
     if (t === tab || !(await confirmLeave())) return;
     setParam("tab", t === "submissions" ? null : t);
   };
+  // On a phone the tabs are wider than the screen, so keep the open one in view.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = tabsRef.current;
+    const on = bar?.querySelector<HTMLElement>("[aria-selected=true]");
+    if (!bar || !on) return;
+    const b = bar.getBoundingClientRect();
+    const t = on.getBoundingClientRect();
+    bar.scrollLeft += t.left + t.width / 2 - (b.left + b.width / 2);
+  }, [tab]);
   // Feedback pages follow the table's order for J and K.
   const onOrderChange = useCallback((ids: string[]) => saveOrder(asg.id, ids), [asg.id]);
 
@@ -128,6 +145,15 @@ export function AssignmentView({
       await api(`/api/assignments/${asg.id}/actions`, { body: { action, ids } });
       toast(msg);
       list.refresh();
+    } catch (err) {
+      toast(errorMessage(err), { error: true });
+    }
+  }
+
+  async function download(path: string) {
+    toast("Preparing the download");
+    try {
+      await downloadFile(path);
     } catch (err) {
       toast(errorMessage(err), { error: true });
     }
@@ -227,14 +253,14 @@ export function AssignmentView({
                 </button>
               }
               items={[
-                { label: "Grades", icon: "table", hint: ".csv", onClick: () => downloadUrl(`/api/assignments/${asg.id}/grades`) },
+                { label: "Grades", icon: "table", hint: ".csv", onClick: () => download(`/api/assignments/${asg.id}/grades`) },
                 items.length > 0 && { type: "heading", label: "Original" },
-                items.length > 0 && { label: "Original files", icon: "file", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=original`) },
+                items.length > 0 && { label: "Original files", icon: "file", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=original`) },
                 graded.length > 0 && { type: "heading", label: `With feedback (${graded.length} graded)` },
-                graded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=best`) },
-                graded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=html`) },
-                graded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=txt`) },
-                graded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=json`) },
+                graded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=best`) },
+                graded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=html`) },
+                graded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=txt`) },
+                graded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=json`) },
               ]}
             />
             <ActionMenu
@@ -274,8 +300,7 @@ export function AssignmentView({
                     try {
                       const r = await api<{ id: string }>(`/api/assignments/${asg.id}/duplicate`, { method: "POST" });
                       toast(`Duplicated ${asg.title}`);
-                      router.push(`/app/courses/${courseId}/assignments/${r.id}?tab=rubric`);
-                      router.refresh();
+                      pushFresh(router, `/app/courses/${courseId}/assignments/${r.id}?tab=rubric`);
                     } catch (err) {
                       toast(errorMessage(err), { error: true });
                     }
@@ -297,8 +322,7 @@ export function AssignmentView({
                     try {
                       await api(`/api/assignments/${asg.id}`, { method: "DELETE" });
                       toast(`Deleted ${asg.title}`);
-                      router.push(`/app/courses/${courseId}`);
-                      router.refresh();
+                      pushFresh(router, `/app/courses/${courseId}`);
                     } catch (err) {
                       toast(errorMessage(err), { error: true });
                     }
@@ -310,15 +334,8 @@ export function AssignmentView({
         )}
       </div>
 
-      <div className="tabs asg-tabs" role="tablist" aria-label="Assignment">
-        {(
-          [
-            ["submissions", "Submissions", "files"],
-            ["instructions", "Instructions", "fileText"],
-            ["rubric", "Rubric", "listChecks"],
-            ["settings", "Settings", "sliders"],
-          ] as [Tab, string, "files"][]
-        ).map(([id, label, icon]) => (
+      <div className="tabs asg-tabs" role="tablist" aria-label="Assignment" ref={tabsRef}>
+        {TABS.map(([id, label, icon]) => (
           <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => goTab(id)}>
             <Icon name={icon} size={15} />
             {label}

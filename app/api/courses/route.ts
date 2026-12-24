@@ -35,7 +35,7 @@ export const POST = handle(async (req: Request) => {
     const emails = invites.filter((i) => (i.role === "Teacher" ? "Teacher" : "Grader") === role).map((i) => i.email);
     if (emails.length) {
       const r = await inviteToCourse({ emails, courseId: id, courseName: name, role, message: String(body.message || "").trim(), by: me });
-      result = result ? { added: [...result.added, ...r.added], invited: [...result.invited, ...r.invited], skipped: [...result.skipped, ...r.skipped] } : r;
+      result = result ? { added: [...result.added, ...r.added], invited: [...result.invited, ...r.invited], unsent: [...result.unsent, ...r.unsent], skipped: [...result.skipped, ...r.skipped] } : r;
     }
   }
   return Response.json({ id, invites: result });

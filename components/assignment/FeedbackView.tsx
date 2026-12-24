@@ -6,10 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flashFrameCell, NotebookFrame } from "@/components/notebook/NotebookFrame";
 import { cellDomId, NotebookView } from "@/components/notebook/NotebookView";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Comment } from "@/components/ui/Comment";
 import { useConfirm } from "@/components/ui/Dialog";
 import { regradeConfirm } from "./confirmRegrade";
 import { Input, Textarea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Mascot } from "@/components/ui/Mascot";
 import { ActionMenu, type MenuEntry } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toast";
@@ -17,7 +19,7 @@ import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
 import { announceChange, savedOrder } from "@/lib/client/sync";
 import { STATUS, STYLES } from "@/lib/shared/constants";
 import { downloadFormats, labelFor } from "@/lib/shared/document";
-import { fmtAt, fmtScore, fmtTokens, fmtUsd, parseScore } from "@/lib/shared/format";
+import { fmtScore, fmtTokens, fmtUsd, parseScore } from "@/lib/shared/format";
 import type { SubmissionDetail } from "@/lib/shared/types";
 import { needsReview, reviewReason } from "./SubmissionsTab";
 
@@ -65,7 +67,6 @@ export function FeedbackView({
   const [mobileTab, setMobileTab] = useState<"feedback" | "file">("feedback");
   const [editGrade, setEditGrade] = useState<string | null>(null);
   const [crit, setCrit] = useState<CritDraft | null>(null);
-  const [student, setStudent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -92,7 +93,6 @@ export function FeedbackView({
   useEffect(() => {
     setEditGrade(null);
     setCrit(null);
-    setStudent(null);
     setMobileTab("feedback");
     bodyRef.current?.scrollTo(0, 0);
     paneRef.current?.scrollTo(0, 0);
@@ -402,7 +402,7 @@ export function FeedbackView({
                       <span>Reviewed by {d.reviewedBy ?? "a grader"}</span>
                     </div>
                   )}
-                  <p style={{ lineHeight: 1.6 }}>{r!.summary}</p>
+                  <Comment text={r!.summary} />
                   {g && (
                     <div className="stack" style={{ gap: 8 }}>
                       <span className="fb-section__title">Graded with</span>
@@ -505,7 +505,7 @@ export function FeedbackView({
                           </div>
                         ) : (
                           <>
-                            {c.comment && <span className="crit__comment">{c.comment}</span>}
+                            {c.comment && <Comment className="crit__comment" text={c.comment} />}
                             {c.refs.length > 0 && (
                               <div className="crit__chips">
                                 <span>Based on</span>
@@ -534,50 +534,22 @@ export function FeedbackView({
                               {labelFor(c.ref, d.refLabels)}
                             </button>
                           </div>
-                          <span className="crit__comment">{c.comment}</span>
+                          <Comment className="crit__comment" text={c.comment} />
                         </div>
                       ))}
                     </div>
                   </section>
                 )}
 
-                <section className="fb-section">
-                  <h3 className="fb-section__title">Student</h3>
-                  {student === null ? (
+                {d.student && (
+                  <section className="fb-section">
+                    <h3 className="fb-section__title">Student</h3>
                     <div className="row row--wrap">
-                      <span style={{ fontWeight: 500 }}>{d.student || "Unknown"}</span>
-                      <span className="muted">{d.studentSet ? "Set by a grader" : "Read from the file name"}</span>
-                      {canGrade && (
-                        <Button variant="link" onClick={() => setStudent(d.student)}>
-                          Change
-                        </Button>
-                      )}
+                      <span style={{ fontWeight: 500 }}>{d.student}</span>
+                      <span className="muted">From Canvas</span>
                     </div>
-                  ) : (
-                    <div className="row">
-                      <Input
-                        value={student}
-                        autoFocus
-                        placeholder="Student name"
-                        aria-label="Student name"
-                        onChange={(e) => setStudent(e.target.value)}
-                        onKeyDown={async (e) => {
-                          if (e.key === "Enter" && (await patch({ action: "student", name: student }))) setStudent(null);
-                          if (e.key === "Escape") {
-                            e.stopPropagation();
-                            setStudent(null);
-                          }
-                        }}
-                      />
-                      <Button variant="primary" size="sm" onClick={async () => (await patch({ action: "student", name: student })) && setStudent(null)}>
-                        Save
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setStudent(null)}>
-                        Cancel
-                      </Button>
-                    </div>
-                  )}
-                </section>
+                  </section>
+                )}
 
                 <section className="fb-section">
                   <div className="row" style={{ justifyContent: "space-between" }}>
@@ -741,7 +713,7 @@ function History({ d }: { d: SubmissionDetail }) {
             <span>{h.text}</span>
             <span className="muted">
               {h.who ? h.who + ", " : ""}
-              {fmtAt(h.at)}
+              <LocalTime iso={h.at} />
             </span>
           </div>
         ))}

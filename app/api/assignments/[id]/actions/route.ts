@@ -59,9 +59,10 @@ export const POST = handle(async (req: Request, ctx: { params: Promise<{ id: str
     const h = parseJson<HistoryEntry[]>(r.history, []);
     h.push({ who: me.name, at: now, text: label });
     await run(
-      "update submission set status = 'queued', queued_at = ?, note = '', attempts = 0, batch_id = ?, history = ? where id = ?",
+      "update submission set status = 'queued', queued_at = ?, note = '', attempts = 0, batch_id = ?, queued_by = ?, history = ? where id = ?",
       now,
       batchId,
+      me.id,
       JSON.stringify(h),
       r.id,
     );

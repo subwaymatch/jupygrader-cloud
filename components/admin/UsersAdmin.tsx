@@ -6,13 +6,13 @@ import { Button, IconButton, LinkButton } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Controls";
 import { useConfirm } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Pager, pageSlice } from "@/components/ui/Pager";
 import { Select } from "@/components/ui/Select";
 import { Sheet } from "@/components/ui/Sheet";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
 import { ROLE_INFO, type Role } from "@/lib/shared/constants";
-import { fmtAt } from "@/lib/shared/format";
 import type { AdminUser } from "@/lib/server/admin";
 import { approveUnconfirmed, declineRequest, EmailConfirmed } from "./requests";
 
@@ -143,7 +143,7 @@ export function UsersAdmin({ users, courses, meId }: { users: AdminUser[]; cours
             <div className="role-chips">
               {u.status === "pending" ? (
                 <>
-                  <span className="muted">Requested an instructor account {fmtAt(u.createdAt)}</span>
+                  <span className="muted">Requested an instructor account <LocalTime iso={u.createdAt} /></span>
                   <EmailConfirmed yes={u.emailVerified} />
                 </>
               ) : u.roles.length ? (

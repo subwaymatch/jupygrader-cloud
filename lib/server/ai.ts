@@ -117,7 +117,7 @@ async function openAiChatJson<T>(opts: ChatJsonOptions): Promise<ChatJsonResult<
     const text = await res.text();
     if (/response_format|json_schema|structured/i.test(text)) res = await send("object");
     else if (/image/i.test(text))
-      throw new AiError("This model doesn't accept images. An admin can turn off Send images to the AI in Settings.", false, 400);
+      throw new AiError("This model doesn't accept images. Choose another model, or set Plots and images sent to the AI to none.", false, 400);
     else throw describeHttpError(400, text);
   }
   if (!res.ok) throw describeHttpError(res.status, await res.text());

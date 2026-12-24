@@ -15,29 +15,34 @@ export function firstName(name: string): string {
   return (name || "").trim().split(/\s+/)[0] || name;
 }
 
-/** "Oct 7" from YYYY-MM-DD. */
-export function fmtDay(day: string | null | undefined): string {
+/** A calendar day (YYYY-MM-DD) is the same day everywhere. A timestamp falls on a day in `timeZone`, or in the reader's zone without one. */
+function dayText(day: string | null | undefined, opts: Intl.DateTimeFormatOptions, timeZone?: string): string {
   if (!day) return "";
-  const d = new Date(day.length <= 10 ? day + "T12:00:00" : day);
+  const isDay = day.length <= 10;
+  const d = new Date(isDay ? day + "T12:00:00Z" : day);
   if (isNaN(+d)) return day;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.toLocaleDateString("en-US", { ...opts, timeZone: isDay ? "UTC" : timeZone });
 }
 
-/** "Oct 7, 2026" from YYYY-MM-DD. */
-export function fmtLongDay(day: string | null | undefined): string {
-  if (!day) return "";
-  const d = new Date(day.length <= 10 ? day + "T12:00:00" : day);
-  if (isNaN(+d)) return day;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
+// Pages are rendered on the server, in UTC, and again in the browser. In a page, show timestamps with
+// <LocalTime>, which keeps the two the same. These are safe to call directly with a YYYY-MM-DD day.
+
+/** "Oct 7" from YYYY-MM-DD, or from an ISO timestamp. */
+export const fmtDay = (day: string | null | undefined, timeZone?: string) => dayText(day, { month: "short", day: "numeric" }, timeZone);
+
+/** "Oct 7, 2026" from YYYY-MM-DD, or from an ISO timestamp. */
+export const fmtLongDay = (day: string | null | undefined, timeZone?: string) => dayText(day, { month: "short", day: "numeric", year: "numeric" }, timeZone);
+
+/** "October 7, 2026" from YYYY-MM-DD, or from an ISO timestamp. */
+export const fmtFullDay = (day: string | null | undefined, timeZone?: string) => dayText(day, { month: "long", day: "numeric", year: "numeric" }, timeZone);
 
 /** "Oct 7, 2:20 PM" from an ISO timestamp. */
-export function fmtAt(iso: string | null | undefined): string {
+export function fmtAt(iso: string | null | undefined, timeZone?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(+d)) return "";
   return d
-    .toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    .toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone })
     .replace(/ /g, " ");
 }
 
@@ -68,6 +73,14 @@ export function fmtScore(n: number | null | undefined): string {
   return String(Math.round(n * 2) / 2);
 }
 
+/** The middle score, exactly: scores go by halves, so between two of them it can be a quarter. */
+export function median(scores: number[]): number | null {
+  if (!scores.length) return null;
+  const s = [...scores].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 /** A score someone typed, as a number, or null when the field is empty or isn't a number. An empty field is not a 0. */
 export function parseScore(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -78,6 +91,14 @@ export function parseScore(value: unknown): number | null {
 
 export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a course's last day is over. The date has no time zone, so it's over once it has passed everywhere on
+ * Earth (UTC-12): a course never becomes read-only while it's still its last day where its people are.
+ */
+export function courseEnded(endDate: string, now = Date.now()): boolean {
+  return !!endDate && endDate < new Date(now - 12 * 3_600_000).toISOString().slice(0, 10);
 }
 
 export function addYears(day: string, years: number): string {

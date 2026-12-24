@@ -36,6 +36,21 @@ export function CourseHeader({ course, role, canEdit }: { course: CourseView; ro
     }
   }
 
+  function cancelName() {
+    setEditing(false);
+    setName(course.name);
+    setErr("");
+  }
+
+  function openDates(open: boolean) {
+    // Start from the saved dates each time, not from what was typed before a Cancel.
+    if (open) {
+      setStart(course.startDate || "");
+      setEnd(course.autoEnd ? "" : course.endDate);
+    }
+    setDatesOpen(open);
+  }
+
   async function saveDates() {
     setBusy(true);
     try {
@@ -64,21 +79,14 @@ export function CourseHeader({ course, role, canEdit }: { course: CourseView; ro
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") saveName();
-              if (e.key === "Escape") {
-                setEditing(false);
-                setName(course.name);
-              }
+              if (e.key === "Escape") cancelName();
             }}
           />
           <IconButton icon="check" label="Save (Enter)" onClick={saveName} disabled={busy} />
           <IconButton
             icon="x"
             label="Cancel (Esc)"
-            onClick={() => {
-              setEditing(false);
-              setName(course.name);
-              setErr("");
-            }}
+            onClick={cancelName}
           />
           {err && <span className="field__error">{err}</span>}
         </div>
@@ -97,7 +105,7 @@ export function CourseHeader({ course, role, canEdit }: { course: CourseView; ro
           <Icon name="calendar" size={14} />
           {courseDatesLabel(course.startDate, course.endDate, course.autoEnd)}
           {canEdit && (
-            <Popover.Root open={datesOpen} onOpenChange={setDatesOpen}>
+            <Popover.Root open={datesOpen} onOpenChange={openDates}>
               <Popover.Trigger render={<button className="icon-btn" aria-label="Edit dates" title="Edit dates" style={{ width: 24, height: 24 }} />}>
                 <Icon name="pencil" size={13} />
               </Popover.Trigger>
@@ -106,11 +114,11 @@ export function CourseHeader({ course, role, canEdit }: { course: CourseView; ro
                   <Popover.Popup className="popover-card" aria-label="Edit course dates">
                     <div className="stack" style={{ gap: 12, width: "min(420px, calc(100vw - 48px))" }}>
                       <div className="form-grid">
-                        <Field label="Start date">
-                          <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+                        <Field label="Start date" htmlFor="ch-start">
+                          <Input id="ch-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
                         </Field>
-                        <Field label="End date">
-                          <Input type="date" value={end} min={start || undefined} max={addYears(start || todayIso(), 1)} onChange={(e) => setEnd(e.target.value)} />
+                        <Field label="End date" htmlFor="ch-end">
+                          <Input id="ch-end" type="date" value={end} min={start || undefined} max={addYears(start || todayIso(), 1)} onChange={(e) => setEnd(e.target.value)} />
                         </Field>
                       </div>
                       <span className="field__hint">Leave the end date blank to archive the course one year after it starts.</span>

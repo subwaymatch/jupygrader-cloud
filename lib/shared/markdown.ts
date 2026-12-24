@@ -1,10 +1,11 @@
-import { Marked } from "marked";
+import { Marked, type MarkedExtension } from "marked";
 
 export function escapeHtml(s: string): string {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-const marked = new Marked({
+/** How untrusted Markdown is rendered. Shared with the notebook renderer, which adds math (lib/server/notebook-math.ts). */
+export const markdownOptions: MarkedExtension = {
   gfm: true,
   breaks: false,
   renderer: {
@@ -22,12 +23,14 @@ const marked = new Marked({
       return `<span class="md-img">[image${text ? ": " + escapeHtml(text) : ""}${href && !/^attachment:/.test(href) ? "" : ""}]</span>`;
     },
   },
-});
+};
 
-/** Renders untrusted markdown to HTML with raw HTML escaped and links restricted. */
-export function renderMarkdown(md: string): string {
+const marked = new Marked(markdownOptions);
+
+/** Renders untrusted markdown to HTML with raw HTML escaped and links restricted. `breaks` keeps single line breaks, as in a comment someone typed. */
+export function renderMarkdown(md: string, breaks = false): string {
   try {
-    return marked.parse(md || "", { async: false }) as string;
+    return marked.parse(md || "", { async: false, breaks }) as string;
   } catch {
     return `<p>${escapeHtml(md)}</p>`;
   }

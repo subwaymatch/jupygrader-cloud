@@ -3,7 +3,7 @@ import { pageUser } from "@/lib/server/session";
 import { getSettings } from "@/lib/server/settings";
 import { retentionLabel } from "@/lib/shared/constants";
 
-export const metadata = { title: "Add course" };
+export const metadata = { title: "New course" };
 
 export default async function NewCoursePage() {
   await pageUser();

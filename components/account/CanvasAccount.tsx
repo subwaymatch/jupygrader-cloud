@@ -6,10 +6,10 @@ import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { Mascot } from "@/components/ui/Mascot";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
-import { fmtLongDay } from "@/lib/shared/format";
 
 /** Connects the person's Canvas account with a personal access token, on the Account page. */
 export function CanvasAccount({ url, account }: { url: string; account: { name: string; connectedAt: string } | null }) {
@@ -73,7 +73,7 @@ export function CanvasAccount({ url, account }: { url: string; account: { name: 
           <Icon name="checkCircle" size={16} />
           <span className="grow">
             Connected as <strong>{account.name}</strong> on {host}
-            <span className="muted"> since {fmtLongDay(account.connectedAt)}</span>
+            <span className="muted"> since <LocalTime iso={account.connectedAt} format="longDay" /></span>
           </span>
           <Button variant="secondary" size="sm" onClick={disconnect}>
             Disconnect

@@ -128,8 +128,7 @@ export async function importStudents(o: {
             userId: o.me.id,
             batchId: o.batchId,
             regradeDuplicates: false,
-            student: name,
-            canvas: { userId, attachmentId: String(att.id), attempt: sub.attempt ?? null },
+            canvas: { userId, student: name, attachmentId: String(att.id), attempt: sub.attempt ?? null },
           });
           r.imported++;
           if (q) queued.push(row.id);

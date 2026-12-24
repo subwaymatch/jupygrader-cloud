@@ -41,8 +41,7 @@
 .nb-src {
   margin: 0;
   padding: 9px 12px;
-  background: #fff;
-  border: 1px solid var(--c-border);
+  background: var(--c-bg-subtle);
   border-radius: var(--radius);
   font: 13px/1.6 var(--mono);
   white-space: pre-wrap;
@@ -82,13 +81,11 @@
   gap: 10px;
   margin: 4px 0 10px;
   padding: 10px 14px;
-  border: 1px solid var(--c-primary-200);
   border-radius: var(--radius);
   background: var(--c-primary-50);
   color: #00407f;
   font-size: 14px;
   line-height: 1.55;
-  white-space: pre-wrap;
 }
 .nb-fb > .icon {
   margin-top: 3px;
@@ -146,8 +143,7 @@
 .md pre {
   padding: 10px 12px;
   border-radius: var(--radius);
-  background: #fff;
-  border: 1px solid var(--c-border);
+  background: var(--c-bg-subtle);
   overflow-x: auto;
 }
 .md pre code {
@@ -174,6 +170,16 @@
 .md .md-img {
   color: var(--c-muted);
   font-size: 13px;
+}
+.md .math {
+  margin: 10px 0;
+  overflow-x: auto;
+}
+.md math {
+  font-size: 1.1em;
+}
+.md .tex {
+  white-space: pre-wrap;
 }
 .md--plain {
   white-space: pre-wrap;

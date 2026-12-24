@@ -9,7 +9,7 @@ import { Mascot } from "@/components/ui/Mascot";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
 import { DOC_ACCEPT } from "@/lib/shared/constants";
-import { fmtSize } from "@/lib/shared/format";
+import { fmtSize, plural } from "@/lib/shared/format";
 import { EXAMPLE_RUBRIC, effectiveTotal, emptyRow, pointsMismatch, rowsTotal, scaleRows, type RubricMethod } from "@/lib/shared/rubric";
 import type { RubricRow } from "@/lib/shared/types";
 import { uploadDoc, type UploadedDoc } from "./uploadDoc";
@@ -93,7 +93,7 @@ export function RubricEditor({
         body: { mode: "itemize", text: value.source, fileKey: value.file?.key, points: value.points, courseId, assignmentId },
       });
       set({ rows: r.rows });
-      setAiNote(r.note || `The AI found ${r.rows.length} items. Check the names and points, then edit anything that's off.`);
+      setAiNote(r.note || `Found ${plural(r.rows.length, "item")}. Check the names and points, then edit anything that's off.`);
       setTab("items");
     } catch (err) {
       toast(errorMessage(err), { error: true });

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Controls";
 import { AffixInput, Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { useLeaveGuard } from "@/components/ui/LeaveGuard";
 import { OutputPolicyField } from "@/components/assignments/Fields";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
@@ -24,9 +25,11 @@ type Props = {
 export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
   const router = useRouter();
   const [s, setS] = useState(initial);
+  const [saved, setSaved] = useState(initial);
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "save" | "models" | "test">("");
+  useLeaveGuard(!!apiKey || JSON.stringify(s) !== JSON.stringify(saved));
   const set = (p: Partial<SiteSettings>) => setS((cur) => ({ ...cur, ...p }));
   const pct = s.cap > 0 ? Math.min(100, (usage.cost / s.cap) * 100) : 0;
   const provider = AI_PROVIDERS[s.aiProvider];
@@ -47,6 +50,7 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
     try {
       await api("/api/admin/settings", { method: "PUT", body: { ...s, aiApiKey: apiKey || undefined } });
       setApiKey("");
+      setSaved(s);
       toast("Settings saved");
       router.refresh();
     } catch (err) {
@@ -110,9 +114,10 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
 
       <section className="settings-section">
         <h2 className="h2">AI grading</h2>
-        <Field label="Provider" hint="Switching fills in that provider's default address, model and rates.">
+        <Field label="Provider" htmlFor="st-provider" hint="Switching fills in that provider's default address, model and rates.">
           <div style={{ maxWidth: 240 }}>
             <Select
+              id="st-provider"
               value={s.aiProvider}
               onChange={switchProvider}
               options={(Object.keys(AI_PROVIDERS) as AiProvider[]).map((value) => ({ value, label: AI_PROVIDERS[value].label }))}
@@ -151,7 +156,7 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
           <div className="row">
             <div className="grow">
               {models.length ? (
-                <Select value={s.model} onChange={(v) => set({ model: v })} options={modelOptions.map((m) => ({ value: m, label: m }))} />
+                <Select id="st-model" value={s.model} onChange={(v) => set({ model: v })} options={modelOptions.map((m) => ({ value: m, label: m }))} />
               ) : (
                 <Input id="st-model" value={s.model} onChange={(e) => set({ model: e.target.value })} placeholder={provider.model} mono />
               )}
@@ -163,6 +168,7 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
         </Field>
         <Field
           label={anthropic ? "Effort" : "Reasoning effort"}
+          htmlFor="st-effort"
           optional
           hint={
             anthropic
@@ -171,6 +177,7 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
           }
         >
           <Select
+            id="st-effort"
             value={s.reasoningEffort || "default"}
             onChange={(v) => set({ reasoningEffort: (v === "default" ? "" : v) as SiteSettings["reasoningEffort"] })}
             options={[{ value: "default", label: "Default" }, ...provider.efforts.map((e) => ({ value: e, label: EFFORTS[e] }))]}
@@ -213,14 +220,14 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
         <div className="field">
           <span className="field__label">Rates, USD per million tokens</span>
           <div className="form-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Input</span>}>
-              <AffixInput prefix="$" type="number" min={0} step="0.001" value={s.rateInput} onChange={(e) => set({ rateInput: +e.target.value })} />
+            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Input</span>} htmlFor="st-rate-in">
+              <AffixInput id="st-rate-in" prefix="$" type="number" min={0} step="0.001" value={s.rateInput} onChange={(e) => set({ rateInput: +e.target.value })} />
             </Field>
-            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Cached input</span>}>
-              <AffixInput prefix="$" type="number" min={0} step="0.001" value={s.rateCached} onChange={(e) => set({ rateCached: +e.target.value })} />
+            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Cached input</span>} htmlFor="st-rate-cached">
+              <AffixInput id="st-rate-cached" prefix="$" type="number" min={0} step="0.001" value={s.rateCached} onChange={(e) => set({ rateCached: +e.target.value })} />
             </Field>
-            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Output</span>}>
-              <AffixInput prefix="$" type="number" min={0} step="0.001" value={s.rateOutput} onChange={(e) => set({ rateOutput: +e.target.value })} />
+            <Field label={<span className="muted" style={{ fontWeight: 400 }}>Output</span>} htmlFor="st-rate-out">
+              <AffixInput id="st-rate-out" prefix="$" type="number" min={0} step="0.001" value={s.rateOutput} onChange={(e) => set({ rateOutput: +e.target.value })} />
             </Field>
           </div>
           <span className="field__hint">Use your model&apos;s published prices so spend estimates and the cap are accurate.</span>
@@ -234,9 +241,10 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
           label="Pause grading when the cap is reached"
           description="Queued files wait until the cap is raised or the next month starts. Nothing is lost."
         />
-        <Field label="Files graded at once" hint="Lower this if grading fails with rate limit errors (429).">
+        <Field label="Files graded at once" htmlFor="st-conc" hint="Lower this if grading fails with rate limit errors (429).">
           <div style={{ maxWidth: 240 }}>
             <Select
+              id="st-conc"
               value={String(s.concurrency)}
               onChange={(v) => set({ concurrency: +v })}
               options={["1", "2", "3", "5", "8", "10"].map((v) => ({ value: v, label: v }))}
@@ -262,9 +270,11 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
         <h2 className="h2">Data retention</h2>
         <Field
           label="Delete submissions and graded results after"
+          htmlFor="st-retention"
           hint="Counted from upload. Files, scores and feedback are deleted, and student links stop working. Only SHA-256 hashes are kept, so duplicate checks still work. The activity log is kept for the same period."
         >
           <Select
+            id="st-retention"
             value={String(s.retention)}
             onChange={(v) => set({ retention: +v })}
             options={RETENTION_OPTIONS.map((o) => ({ value: String(o.days), label: o.label }))}

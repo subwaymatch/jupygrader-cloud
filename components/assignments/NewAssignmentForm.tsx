@@ -11,6 +11,7 @@ import { Mascot } from "@/components/ui/Mascot";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
+import { pushFresh } from "@/lib/client/pushFresh";
 import { pointsMismatch, rubricProblem, scaleRows } from "@/lib/shared/rubric";
 import { AnswerKeys, type KeyFile } from "./AnswerKeys";
 import { GradingSettingsFields, InstructionsField, type AiDefaults, type GradingSettings } from "./Fields";
@@ -122,8 +123,7 @@ export function NewAssignmentForm({
       });
       if (res.canvasError) toast(`Created ${title.trim()}, but it isn't linked to Canvas: ${res.canvasError}`, { error: true, timeout: 9000 });
       else toast(`Created ${title.trim()}`);
-      router.push(`/app/courses/${courseId}/assignments/${res.id}`);
-      router.refresh();
+      pushFresh(router, `/app/courses/${courseId}/assignments/${res.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

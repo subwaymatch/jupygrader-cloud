@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { InvitePanel } from "@/components/people/InvitePanel";
+import { renewInvitation } from "@/components/people/inviteLink";
 import { revokeInvitation, useConfirm } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { LocalTime } from "@/components/ui/LocalTime";
 import { ActionMenu } from "@/components/ui/Menu";
 import { Pager, pageSlice } from "@/components/ui/Pager";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, errorMessage } from "@/lib/client/api";
-import { fmtDay } from "@/lib/shared/format";
+import { api, errorMessage } from "@/lib/client/api";
 import type { InvitationRow } from "@/lib/server/admin";
 
 const STATUS_STYLE: Record<InvitationRow["status"], [string, string]> = {
@@ -35,6 +36,10 @@ export function InvitationsAdmin({ invitations, courses }: { invitations: Invita
     } catch (err) {
       toast(errorMessage(err), { error: true });
     }
+  }
+
+  async function renew(i: InvitationRow, copy = false) {
+    if (await renewInvitation(i.id, i.email, copy)) router.refresh();
   }
 
   return (
@@ -83,11 +88,8 @@ export function InvitationsAdmin({ invitations, courses }: { invitations: Invita
               <span className="status inv-meta">
                 <span className="dot" style={{ background: STATUS_STYLE[i.status][1] }} />
                 {STATUS_STYLE[i.status][0]}
-                <span className="muted" style={{ marginLeft: 6 }} hidden>
-                  {fmtDay(i.sentAt)}
-                </span>
               </span>
-              <span className="muted inv-sent">{fmtDay(i.sentAt)}</span>
+              <span className="muted inv-sent"><LocalTime iso={i.sentAt} format="day" /></span>
               <span className="inv-acts" style={{ justifySelf: "end" }}>
                 {i.status !== "accepted" && (
                   <ActionMenu
@@ -97,16 +99,8 @@ export function InvitationsAdmin({ invitations, courses }: { invitations: Invita
                       </button>
                     }
                     items={[
-                      { label: "Resend", icon: "mail", onClick: () => run(() => api(`/api/invitations/${i.id}/resend`, { method: "POST" }), `Invitation sent to ${i.email}`) },
-                      {
-                        label: "Copy a new invite link",
-                        icon: "link",
-                        onClick: () =>
-                          run(async () => {
-                            const r = await api<{ link: string }>(`/api/invitations/${i.id}/resend`, { method: "POST" });
-                            await copyText(r.link);
-                          }, "Invite link copied. Earlier links no longer work."),
-                      },
+                      { label: "Resend", icon: "mail", onClick: () => renew(i) },
+                      { label: "Copy a new invite link", icon: "link", onClick: () => renew(i, true) },
                       { type: "separator" },
                       {
                         label: i.status === "pending" ? "Revoke" : "Remove",

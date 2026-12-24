@@ -1,9 +1,10 @@
 import { logActivity } from "@/lib/server/activity";
-import { all, first, run } from "@/lib/server/db";
+import { first, run } from "@/lib/server/db";
 import { sendEmail } from "@/lib/server/email";
 import { appUrl } from "@/lib/server/env";
 import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
 import { requireAdmin } from "@/lib/server/session";
+import { onlyTeacherIn, otherTeachers } from "@/lib/server/teachers";
 
 type Body =
   | { action: "approve" }
@@ -21,6 +22,12 @@ async function requireAnotherAdmin(exceptId: string) {
   if (!others) throw badRequest("This is the only administrator. Make someone else an administrator first.");
 }
 
+/** Before a Teacher's role in a course changes or ends: someone else has to be able to run it. */
+async function requireAnotherTeacher(courseId: string, exceptId: string) {
+  const e = await first<{ role: string }>("select role from enrollment where course_id = ? and user_id = ?", courseId, exceptId);
+  if (e?.role === "Teacher" && !(await otherTeachers(courseId, exceptId))) throw badRequest("A course needs at least one Teacher. Add another Teacher first.");
+}
+
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const me = await requireAdmin(req);
   const { id } = await ctx.params;
@@ -35,13 +42,13 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
       if (user.status !== "pending") throw badRequest("Only pending requests can be approved.");
       await run(`update "user" set status = 'active' where id = ?`, id);
       await logActivity({ type: "people", user: me, text: `Approved the instructor account for ${user.email}` });
-      await sendEmail({
+      const { sent } = await sendEmail({
         to: user.email,
         subject: "Your Jupygrader account is ready",
         text: `Hi ${user.name},\n\nAn administrator approved your instructor account. You can sign in and create your first course now.`,
         action: { label: "Sign in", url: `${appUrl(req)}/login` },
       });
-      break;
+      return Response.json({ ok: true, emailed: sent });
     }
     case "decline": {
       if (user.status !== "pending") throw badRequest("Only pending requests can be declined.");
@@ -68,13 +75,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     case "remove": {
       if (id === me.id) throw badRequest("Delete your own account from the Account page.");
       if (user.isAdmin && user.status === "active") await requireAnotherAdmin(id);
-      const sole = await first<{ name: string }>(
-        `select c.name from enrollment e join course c on c.id = e.course_id
-          where e.user_id = ? and e.role = 'Teacher'
-            and (select count(*) from enrollment x where x.course_id = e.course_id and x.role = 'Teacher') = 1 limit 1`,
-        id,
-      );
-      if (sole) throw badRequest(`${user.name} is the only Teacher in ${sole.name}. Add another Teacher or delete the course first.`);
+      const sole = await onlyTeacherIn(id);
+      if (sole) throw badRequest(`${user.name} is the only Teacher in ${sole}. Add another Teacher or delete the course first.`);
       // Sessions, course roles and the Canvas connection go with the account. Grades and files stay with their courses.
       await run('delete from "user" where id = ?', id);
       await logActivity({ type: "people", user: me, text: `Deleted the account of ${user.name} (${user.email})` });
@@ -91,6 +93,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
       const role = body.role === "Teacher" ? "Teacher" : "Grader";
       const course = await first<{ name: string }>("select name from course where id = ?", body.courseId);
       if (!course) throw notFound("Course not found.");
+      if (role !== "Teacher") await requireAnotherTeacher(body.courseId, id);
       await run(
         "insert into enrollment (course_id, user_id, role, created_at) values (?, ?, ?, ?) on conflict(course_id, user_id) do update set role = excluded.role",
         body.courseId,
@@ -103,8 +106,7 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     }
     case "unenroll": {
       const course = await first<{ name: string }>("select name from course where id = ?", body.courseId);
-      const teachers = await all<{ user_id: string }>("select user_id from enrollment where course_id = ? and role = 'Teacher'", body.courseId);
-      if (teachers.length === 1 && teachers[0].user_id === id) throw badRequest("A course needs at least one Teacher. Add another Teacher first.");
+      await requireAnotherTeacher(body.courseId, id);
       await run("delete from enrollment where course_id = ? and user_id = ?", body.courseId, id);
       await logActivity({ type: "people", user: me, courseId: body.courseId, text: `Removed ${user.name} from ${course?.name ?? "a course"}` });
       break;

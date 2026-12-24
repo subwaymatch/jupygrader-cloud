@@ -1,3 +1,4 @@
+import { Comment } from "@/components/ui/Comment";
 import { Icon } from "@/components/ui/Icon";
 import { renderMarkdown } from "@/lib/shared/markdown";
 import type { ViewCell } from "@/lib/shared/types";
@@ -22,7 +23,7 @@ export function NotebookView({ cells, scope = "nb", showFeedback = true }: { cel
                   {c.plain ? (
                     <div className="md md--plain">{c.text}</div>
                   ) : (
-                    <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(c.text) }} />
+                    <div className="md" dangerouslySetInnerHTML={{ __html: c.html ?? renderMarkdown(c.text) }} />
                   )}
                 </div>
               </div>
@@ -61,10 +62,10 @@ export function NotebookView({ cells, scope = "nb", showFeedback = true }: { cel
                 <div className="nb-main">
                   <div className="nb-fb">
                     <Icon name="messageText" size={15} />
-                    <span>
+                    <div className="grow">
                       <span className="nb-fb__label">AI feedback</span>
-                      {fb}
-                    </span>
+                      <Comment text={fb} />
+                    </div>
                   </div>
                 </div>
               </div>
