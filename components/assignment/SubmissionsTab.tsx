@@ -408,7 +408,7 @@ export function SubmissionsTab({
         <>
           {sel.size === 0 ? (
             <div className="stack" style={{ gap: 12 }}>
-              <div className="pills" role="tablist" aria-label="Filter by status">
+              <div className="pills pills--plain" role="tablist" aria-label="Filter by status">
                 {TABS.filter((t) => t.id === "all" || counts[t.id] > 0 || tab === t.id).map((t) => (
                   <button key={t.id} role="tab" className="pill" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
                     <Icon name={t.icon} size={14} />

@@ -131,11 +131,11 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
             </a>
           </div>
           {htmlVersion ? (
-            <div className="student-card" style={{ padding: 0, overflow: "hidden" }}>
+            <div>
               <StudentNotebook src={`/r/${token}/download?format=html&inline=1&v=${htmlVersion}`} />
             </div>
           ) : (
-            <div className="student-card" style={{ background: "var(--c-bg-subtle)", boxShadow: "none", padding: "16px 0" }}>
+            <div>
               <NotebookView cells={cells} scope="nb" />
             </div>
           )}

@@ -395,7 +395,7 @@ button.sidebar__section:hover {
   justify-content: center;
   align-items: flex-start;
   padding: clamp(32px, 12vh, 120px) 16px 32px;
-  background: var(--c-bg-subtle);
+  background: #fff;
 }
 .auth__inner {
   width: 100%;
@@ -413,10 +413,6 @@ button.sidebar__section:hover {
   font-size: 19px;
 }
 .auth-card {
-  background: #fff;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 0 0 1px var(--c-border), 0 1px 3px rgba(15, 23, 42, 0.04);
-  padding: 28px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -523,9 +519,6 @@ button.sidebar__section:hover {
   .page-head__mascot {
     width: 72px;
     height: 72px;
-  }
-  .auth-card {
-    padding: 22px 18px;
   }
   .settings-section {
     padding: 24px 0;

@@ -134,19 +134,15 @@ export function AssignmentCards({
                   )}
                 </div>
               </div>
-              <div className="progress" aria-hidden>
-                <span style={{ width: pct + "%" }} />
-              </div>
+              {a.total > 0 && (
+                <div className="progress" aria-hidden>
+                  <span style={{ width: pct + "%" }} />
+                </div>
+              )}
             </div>
           </div>
         );
       })}
-      {canManage && (
-        <Link href={`/app/courses/${courseId}/assignments/new`} className="asg-card asg-card--add">
-          <Icon name="plus" size={16} />
-          New assignment
-        </Link>
-      )}
     </div>
   );
 }

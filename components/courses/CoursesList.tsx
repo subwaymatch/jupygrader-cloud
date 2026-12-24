@@ -85,9 +85,11 @@ function CourseCard({ c, s }: { c: CourseSummary; s: CourseStats }) {
             )}
           </div>
         </div>
-        <div className="progress" aria-hidden>
-          <span style={{ width: pct + "%" }} />
-        </div>
+        {s.total > 0 && (
+          <div className="progress" aria-hidden>
+            <span style={{ width: pct + "%" }} />
+          </div>
+        )}
       </div>
 
       {(s.people.length > 0 || s.lastUpload) && (
@@ -195,10 +197,6 @@ export function CoursesList({
             {active.map((c) => (
               <CourseCard key={c.id} c={c} s={statsOf(c)} />
             ))}
-            <Link href="/app/courses/new" className="asg-card asg-card--add course-card--add">
-              <Icon name="plus" size={16} />
-              Add course
-            </Link>
           </div>
         </section>
       ) : (

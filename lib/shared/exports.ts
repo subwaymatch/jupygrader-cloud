@@ -23,10 +23,10 @@ export type ExportContext = {
 };
 
 const CSS = `
-body{font:15px/1.65 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827;background:#f9fafb;margin:0}
+body{font:15px/1.65 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827;background:#fff;margin:0}
 main{max-width:880px;margin:0 auto;padding:32px 20px 64px}
 .m{color:#64748B;font-size:14px}
-.grade{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:24px;margin-bottom:28px}
+.grade{margin-bottom:36px}
 .score{font-size:44px;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:10px 0 6px}
 .score span{font-size:18px;color:#64748B;font-weight:400}
 table{width:100%;border-collapse:collapse;margin-top:16px}
@@ -36,13 +36,13 @@ td.n{text-align:right;white-space:nowrap;padding-left:16px;font-variant-numeric:
 .row>.p{flex:none;width:76px;text-align:right;font:13px/1.6 "JetBrains Mono",ui-monospace,monospace;color:#046ECD;padding-top:10px}
 .row>.p.o{color:#A35200}
 .body{flex:1;min-width:0}
-pre{margin:0;background:#fff;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;font:13px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
-pre.out{background:transparent;border:0;padding:4px 12px}
-pre.err{background:#FFEDEC;border-color:#FFC2BF}
+pre{margin:0;background:#f9fafb;border-radius:6px;padding:10px 12px;font:13px/1.6 "JetBrains Mono",ui-monospace,monospace;white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+pre.out{background:transparent;padding:4px 12px}
+pre.err{background:#FFEDEC}
 .md{padding:4px 0}.md h1,.md h2,.md h3{letter-spacing:-.01em;line-height:1.3}
 .md table td,.md table th{border:1px solid #e5e7eb;padding:4px 8px}
 img.out{max-width:100%;height:auto;background:#fff}
-.fb{background:#E8F2FF;border:1px solid #AED3FF;border-radius:6px;padding:10px 14px;margin:8px 0 14px}
+.fb{background:#E8F2FF;border-radius:6px;padding:10px 14px;margin:8px 0 14px}
 .fb b{color:#046ECD}
 .c p,.c ul,.c ol{margin:4px 0}.c pre{margin:6px 0}.c :not(pre)>code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
 footer{margin-top:40px;color:#64748B;font-size:14px}
