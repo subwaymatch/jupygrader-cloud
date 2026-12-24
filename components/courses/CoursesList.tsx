@@ -150,12 +150,12 @@ export function CoursesList({
     <>
       <section className="courses-hero">
         <div className="courses-hero__text">
-          {firstName && <span className="courses-hero__hello">Welcome back, {firstName}</span>}
+          {firstName && <span className="courses-hero__hello">Hello, {firstName}</span>}
           <h1 className="h1">Courses</h1>
           <p className="lede">{summary(active, totals, isAdmin)}</p>
           <div className="courses-hero__actions">
             <LinkButton href="/app/courses/new" variant="primary" icon="plus">
-              Add course
+              New course
             </LinkButton>
           </div>
         </div>
@@ -218,7 +218,7 @@ export function CoursesList({
           <div>
             <Link href="/app/courses/new" className="btn btn--primary">
               <Icon name="plus" size={15} />
-              Add course
+              New course
             </Link>
           </div>
         </div>

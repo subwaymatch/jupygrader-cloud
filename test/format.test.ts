@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { courseSpanLabel, courseTermLabel, fmtAt, fmtDay, parseScore } from "@/lib/shared/format";
+import { courseEnded, courseSpanLabel, courseTermLabel, fmtAt, fmtDay, median, parseScore } from "@/lib/shared/format";
+import { uploadOrder } from "@/lib/shared/uploads";
 import { localPath } from "@/lib/shared/url";
 
 describe("course date labels", () => {
@@ -66,5 +67,36 @@ describe("parseScore", () => {
     expect(parseScore(undefined)).toBeNull();
     expect(parseScore(NaN)).toBeNull();
     expect(parseScore(Infinity)).toBeNull();
+  });
+});
+
+describe("courseEnded", () => {
+  it("waits until the last day is over everywhere", () => {
+    // 11:59 on Dec 13 in UTC is still Dec 12 at UTC-12.
+    expect(courseEnded("2026-12-12", Date.UTC(2026, 11, 13, 11, 59))).toBe(false);
+    expect(courseEnded("2026-12-12", Date.UTC(2026, 11, 13, 12, 0))).toBe(true);
+    expect(courseEnded("2026-12-12", Date.UTC(2026, 11, 12, 0, 0))).toBe(false);
+    expect(courseEnded("", Date.UTC(2026, 11, 13))).toBe(false);
+  });
+});
+
+describe("median", () => {
+  it("is exact between two scores", () => {
+    expect(median([72, 72.5])).toBe(72.25);
+    expect(median([10, 9, 100])).toBe(10);
+    expect(median([])).toBeNull();
+  });
+});
+
+describe("uploadOrder", () => {
+  it("groups files that were sent together, whatever order they're given in", () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, s)).toISOString();
+    const order = uploadOrder([
+      { id: "late", uploadedAt: at(300) },
+      { id: "b", uploadedAt: at(20) },
+      { id: "a", uploadedAt: at(0) },
+      { id: "c", uploadedAt: at(45) },
+    ]);
+    expect(Object.fromEntries(order)).toEqual({ a: 0, b: 0, c: 0, late: 1 });
   });
 });

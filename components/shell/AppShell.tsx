@@ -88,7 +88,7 @@ function CourseSwitcher({ courses, current, onNavigate }: { courses: CourseSumma
         ...archived.map((c) => ({ label: c.name, onClick: () => go(`/app/courses/${c.id}`), checked: c.id === current.id })),
         { type: "separator" },
         { label: "All courses", icon: "layers", onClick: () => go("/app/courses") },
-        { label: "Add course", icon: "plus", onClick: () => go("/app/courses/new") },
+        { label: "New course", icon: "plus", onClick: () => go("/app/courses/new") },
       ]}
     />
   );
@@ -285,7 +285,7 @@ export function AppShell({
                   {courseAbbr(c.name)}
                 </Link>
               ))}
-            <Link href="/app/courses/new" className="rail-btn" title="Add course" aria-label="Add course">
+            <Link href="/app/courses/new" className="rail-btn" title="New course" aria-label="New course">
               <Icon name="plus" size={17} />
             </Link>
             {current && current.assignments.length > 0 && <span className="rail-sep" />}

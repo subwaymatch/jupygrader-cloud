@@ -9,6 +9,7 @@ import { Logo } from "@/components/ui/Logo";
 import { Mascot } from "@/components/ui/Mascot";
 import { getCourseAccess } from "@/lib/server/access";
 import { parseJson } from "@/lib/server/db";
+import { withMath } from "@/lib/server/notebook-math";
 import { currentUser } from "@/lib/server/session";
 import { sharedSubmission } from "@/lib/server/share";
 import { submissionDoc } from "@/lib/server/storage";
@@ -53,7 +54,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
   const result = parseJson<GradeResult>(sub.result, { criteria: [], comments: [], summary: "", confidence: "high", lowReason: "" });
   const graded = parseJson<GradedMeta | null>(sub.graded_meta, null);
   const doc = await submissionDoc(sub);
-  const cells = docViewCells(doc, result.comments);
+  const cells = withMath(docViewCells(doc, result.comments));
   const labels = refLabels(doc);
   const fbFormat = sub.kind === "notebook" ? "ipynb" : "html";
   // Graded notebooks show their nbconvert HTML, feedback cells included, once it has been made.

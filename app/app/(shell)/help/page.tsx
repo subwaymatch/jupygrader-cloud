@@ -245,7 +245,7 @@ export default async function HelpPage() {
           </div>
           <div className="def-row">
             <strong>Not sent</strong>
-            <span>Student names from file names, email addresses, scores from other files and anything in Jupygrader accounts.</span>
+            <span>File names, student names from Canvas, email addresses, scores from other files and anything in Jupygrader accounts.</span>
           </div>
         </div>
       </section>

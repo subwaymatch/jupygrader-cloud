@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Controls";
 import { AffixInput, Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { useLeaveGuard } from "@/components/ui/LeaveGuard";
 import { OutputPolicyField } from "@/components/assignments/Fields";
 import { Select } from "@/components/ui/Select";
 import { toast } from "@/components/ui/Toast";
@@ -24,9 +25,11 @@ type Props = {
 export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
   const router = useRouter();
   const [s, setS] = useState(initial);
+  const [saved, setSaved] = useState(initial);
   const [apiKey, setApiKey] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "save" | "models" | "test">("");
+  useLeaveGuard(!!apiKey || JSON.stringify(s) !== JSON.stringify(saved));
   const set = (p: Partial<SiteSettings>) => setS((cur) => ({ ...cur, ...p }));
   const pct = s.cap > 0 ? Math.min(100, (usage.cost / s.cap) * 100) : 0;
   const provider = AI_PROVIDERS[s.aiProvider];
@@ -47,6 +50,7 @@ export function SettingsForm({ initial, keyInfo, usage, emailOn }: Props) {
     try {
       await api("/api/admin/settings", { method: "PUT", body: { ...s, aiApiKey: apiKey || undefined } });
       setApiKey("");
+      setSaved(s);
       toast("Settings saved");
       router.refresh();
     } catch (err) {

@@ -7,6 +7,7 @@ export type ExportContext = {
   courseName: string;
   assignmentTitle: string;
   file: string;
+  /** The student's name from Canvas; empty for any other file. */
   student: string;
   sha256: string;
   points: number;
@@ -41,6 +42,7 @@ pre.out{background:transparent;padding:4px 12px}
 pre.err{background:#FFEDEC}
 .md{padding:4px 0}.md h1,.md h2,.md h3{letter-spacing:-.01em;line-height:1.3}
 .md table td,.md table th{border:1px solid #e5e7eb;padding:4px 8px}
+.math{margin:10px 0;overflow-x:auto}math{font-size:1.1em}.tex{white-space:pre-wrap}
 img.out{max-width:100%;height:auto;background:#fff}
 .fb{background:#E8F2FF;border-radius:6px;padding:10px 14px;margin:8px 0 14px}
 .fb b{color:#046ECD}
@@ -54,7 +56,7 @@ const comment = (text: string) => renderMarkdown(text, true);
 function cellHtml(c: ViewCell): string {
   let o = "";
   if (c.t === "md") {
-    if (c.text) o += `<div class="row"><span class="p">${esc(c.prompt || "")}</span><div class="body md">${c.plain ? `<p>${esc(c.text).replace(/\n/g, "<br>")}</p>` : renderMarkdown(c.text)}</div></div>`;
+    if (c.text) o += `<div class="row"><span class="p">${esc(c.prompt || "")}</span><div class="body md">${c.plain ? `<p>${esc(c.text).replace(/\n/g, "<br>")}</p>` : (c.html ?? renderMarkdown(c.text))}</div></div>`;
     else if (c.prompt && c.fb) o += `<div class="row"><span class="p">${esc(c.prompt)}</span><div class="body"></div></div>`;
   } else if (c.t === "code") {
     o += `<div class="row"><span class="p">${esc(c.prompt || "")}</span><div class="body"><pre>${esc(c.src)}</pre></div></div>`;
@@ -85,6 +87,7 @@ ${cells.map(cellHtml).join("\n")}
 </main></body></html>`;
 }
 
+/** For students, so it says nothing about how the score came about, such as what the AI gave before a grader changed it. */
 export function feedbackTxt(ctx: ExportContext, cells: ViewCell[]): string {
   const W = (t: string, n = 76) => wrapText(t, n).join("\n");
   const rule = "-".repeat(60);
@@ -93,7 +96,7 @@ export function feedbackTxt(ctx: ExportContext, cells: ViewCell[]): string {
     (ctx.courseName ? ctx.courseName + "\n" : "") + ctx.assignmentTitle,
     "File: " + ctx.file,
     ...(ctx.student ? ["Student: " + ctx.student] : []),
-    "Score: " + ctx.score + " / " + ctx.points + (ctx.aiScore !== null && ctx.aiScore !== ctx.score ? ` (changed from ${ctx.aiScore} by a grader)` : ""),
+    "Score: " + ctx.score + " / " + ctx.points,
     rule,
     "SUMMARY",
     W(ctx.result.summary || ""),
@@ -121,7 +124,7 @@ export function feedbackJson(ctx: ExportContext): string {
   return JSON.stringify(
     {
       file: ctx.file,
-      student: ctx.student || null,
+      ...(ctx.student ? { student: ctx.student } : {}),
       sha256: ctx.sha256,
       course: ctx.courseName,
       assignment: ctx.assignmentTitle,
@@ -184,7 +187,7 @@ export function scoreColumns(criteria: { name: string; earned: number }[]): Map<
 
 /**
  * One CSV cell. Text that a spreadsheet would run as a formula (it starts with =, +, - or @, or a tab or
- * return that hides one) gets a leading apostrophe, so it's shown as text: file and student names come
+ * return that hides one) gets a leading apostrophe, so it's shown as text: file names come
  * from students. Numbers are left alone, so a negative score stays a number.
  */
 export function csvCell(v: unknown): string {

@@ -171,6 +171,16 @@
   color: var(--c-muted);
   font-size: 13px;
 }
+.md .math {
+  margin: 10px 0;
+  overflow-x: auto;
+}
+.md math {
+  font-size: 1.1em;
+}
+.md .tex {
+  white-space: pre-wrap;
+}
 .md--plain {
   white-space: pre-wrap;
 }

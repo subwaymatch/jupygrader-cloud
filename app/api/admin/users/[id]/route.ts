@@ -4,6 +4,7 @@ import { sendEmail } from "@/lib/server/email";
 import { appUrl } from "@/lib/server/env";
 import { badRequest, handle, notFound, readJson } from "@/lib/server/http";
 import { requireAdmin } from "@/lib/server/session";
+import { onlyTeacherIn, otherTeachers } from "@/lib/server/teachers";
 
 type Body =
   | { action: "approve" }
@@ -21,14 +22,10 @@ async function requireAnotherAdmin(exceptId: string) {
   if (!others) throw badRequest("This is the only administrator. Make someone else an administrator first.");
 }
 
-/** A course always keeps at least one Teacher. */
+/** Before a Teacher's role in a course changes or ends: someone else has to be able to run it. */
 async function requireAnotherTeacher(courseId: string, exceptId: string) {
-  const t = await first<{ me: number; others: number }>(
-    "select coalesce(sum(user_id = ?1), 0) me, coalesce(sum(user_id != ?1), 0) others from enrollment where course_id = ?2 and role = 'Teacher'",
-    exceptId,
-    courseId,
-  );
-  if (t?.me && !t.others) throw badRequest("A course needs at least one Teacher. Add another Teacher first.");
+  const e = await first<{ role: string }>("select role from enrollment where course_id = ? and user_id = ?", courseId, exceptId);
+  if (e?.role === "Teacher" && !(await otherTeachers(courseId, exceptId))) throw badRequest("A course needs at least one Teacher. Add another Teacher first.");
 }
 
 export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
@@ -78,13 +75,8 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     case "remove": {
       if (id === me.id) throw badRequest("Delete your own account from the Account page.");
       if (user.isAdmin && user.status === "active") await requireAnotherAdmin(id);
-      const sole = await first<{ name: string }>(
-        `select c.name from enrollment e join course c on c.id = e.course_id
-          where e.user_id = ? and e.role = 'Teacher'
-            and (select count(*) from enrollment x where x.course_id = e.course_id and x.role = 'Teacher') = 1 limit 1`,
-        id,
-      );
-      if (sole) throw badRequest(`${user.name} is the only Teacher in ${sole.name}. Add another Teacher or delete the course first.`);
+      const sole = await onlyTeacherIn(id);
+      if (sole) throw badRequest(`${user.name} is the only Teacher in ${sole}. Add another Teacher or delete the course first.`);
       // Sessions, course roles and the Canvas connection go with the account. Grades and files stay with their courses.
       await run('delete from "user" where id = ?', id);
       await logActivity({ type: "people", user: me, text: `Deleted the account of ${user.name} (${user.email})` });

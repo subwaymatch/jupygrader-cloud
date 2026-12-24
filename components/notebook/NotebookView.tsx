@@ -23,7 +23,7 @@ export function NotebookView({ cells, scope = "nb", showFeedback = true }: { cel
                   {c.plain ? (
                     <div className="md md--plain">{c.text}</div>
                   ) : (
-                    <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(c.text) }} />
+                    <div className="md" dangerouslySetInnerHTML={{ __html: c.html ?? renderMarkdown(c.text) }} />
                   )}
                 </div>
               </div>

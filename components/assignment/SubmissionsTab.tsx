@@ -12,12 +12,13 @@ import { EmptyState, Mascot } from "@/components/ui/Mascot";
 import { ActionMenu, type MenuEntry } from "@/components/ui/Menu";
 import { Pager, pageSlice } from "@/components/ui/Pager";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
+import { api, copyText, downloadFile, downloadUrl, errorMessage } from "@/lib/client/api";
 import { STATUS, type FileKind } from "@/lib/shared/constants";
 import { downloadFormats } from "@/lib/shared/document";
-import { fmtScore, fmtTokens, fmtUsd, plural } from "@/lib/shared/format";
+import { fmtScore, fmtTokens, fmtUsd, median, plural } from "@/lib/shared/format";
 import { gradeBands } from "@/lib/shared/rubric";
 import type { AssignmentData, SubmissionListItem } from "@/lib/shared/types";
+import { uploadOrder } from "@/lib/shared/uploads";
 import { stageFiles, type StageProgress, type Staged } from "./staging";
 import { UploadDialog } from "./UploadDialog";
 import type { useSubmissions } from "./useSubmissions";
@@ -83,6 +84,7 @@ export function SubmissionsTab({
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "uploaded", dir: "desc" });
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [preparing, setPreparing] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [lo, setLo] = useState("");
   const [hi, setHi] = useState("");
@@ -138,11 +140,13 @@ export function SubmissionsTab({
       return true;
     });
     const dir = sort.dir === "asc" ? 1 : -1;
+    const upload = uploadOrder(items);
     out.sort((a, b) => {
       if (sort.key === "file") return a.file.localeCompare(b.file) * dir;
       if (sort.key === "status") return (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) * dir;
       if (sort.key === "grade") return ((a.score ?? -1) - (b.score ?? -1)) * dir;
-      return (a.uploadedAt < b.uploadedAt ? -1 : a.uploadedAt > b.uploadedAt ? 1 : a.file.localeCompare(b.file)) * dir;
+      // Newest upload first, but a class sent together is in order by name either way.
+      return (upload.get(a.id)! - upload.get(b.id)!) * dir || a.file.localeCompare(b.file);
     });
     return out;
   }, [items, tab, search, lo, hi, review, kinds, hash, sort]);
@@ -159,8 +163,7 @@ export function SubmissionsTab({
   const real = items.filter((s) => s.status !== "skipped" && s.status !== "cancelled").length;
   const dupN = counts.skipped;
   const avg = graded.length ? graded.reduce((a, s) => a + (s.score ?? 0), 0) / graded.length : null;
-  const sorted = graded.map((s) => s.score ?? 0).sort((a, b) => a - b);
-  const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null;
+  const mid = median(graded.map((s) => s.score ?? 0));
 
   // ----- Uploads -----
   // The upload dialog opens right away and shows progress while the files are read.
@@ -324,7 +327,17 @@ export function SubmissionsTab({
       return n;
     });
 
-  const zipUrl = (format: string, ids: string[]) => `/api/assignments/${asg.id}/download?format=${format}${ids.length ? "&ids=" + ids.join(",") : ""}`;
+  async function download(what: string, files: SubmissionListItem[]) {
+    setPreparing(true);
+    try {
+      await downloadFile(`/api/assignments/${asg.id}/${what}`, files.map((s) => s.id));
+    } catch (err) {
+      toast(errorMessage(err), { error: true });
+    } finally {
+      setPreparing(false);
+    }
+  }
+  const zip = (format: string, files: SubmissionListItem[]) => download(`download?format=${format}`, files);
 
   const sortBtn = (key: SortKey, label: string) => (
     <button
@@ -428,7 +441,7 @@ export function SubmissionsTab({
                       Average {avg.toFixed(1)} / {asg.points}
                     </span>
                   )}
-                  {median !== null && <span>Median {fmtScore(median)}</span>}
+                  {mid !== null && <span>Median {+mid.toFixed(2)}</span>}
                   {graded.length > 0 && (
                     <a
                       href="#results"
@@ -462,21 +475,21 @@ export function SubmissionsTab({
                 <ActionMenu
                   align="start"
                   trigger={
-                    <button className="act" disabled={!selected.length}>
+                    <button className="act" disabled={!selected.length || preparing}>
                       <Icon name="download" size={15} />
-                      Download
+                      {preparing ? "Preparing…" : "Download"}
                     </button>
                   }
                   items={[
                     selGraded.length > 0 && { type: "heading", label: `With feedback (${selGraded.length} graded)` },
-                    selGraded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => downloadUrl(zipUrl("best", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => downloadUrl(zipUrl("html", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => downloadUrl(zipUrl("txt", selGraded.map((s) => s.id))) },
-                    selGraded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => downloadUrl(zipUrl("json", selGraded.map((s) => s.id))) },
+                    selGraded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => zip("best", selGraded) },
+                    selGraded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => zip("html", selGraded) },
+                    selGraded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => zip("txt", selGraded) },
+                    selGraded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => zip("json", selGraded) },
                     { type: "heading", label: "Original" },
-                    { label: "Original files", icon: "file", hint: ".zip", onClick: () => downloadUrl(zipUrl("original", selected.map((s) => s.id))) },
+                    { label: "Original files", icon: "file", hint: ".zip", onClick: () => zip("original", selected) },
                     { type: "separator" },
-                    { label: "Grades", icon: "table", hint: ".csv", onClick: () => downloadUrl(`/api/assignments/${asg.id}/grades?ids=${selected.map((s) => s.id).join(",")}`) },
+                    { label: "Grades", icon: "table", hint: ".csv", onClick: () => download("grades", selected) },
                   ]}
                 />
                 {canGrade && (

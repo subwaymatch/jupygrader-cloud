@@ -67,7 +67,6 @@ export function FeedbackView({
   const [mobileTab, setMobileTab] = useState<"feedback" | "file">("feedback");
   const [editGrade, setEditGrade] = useState<string | null>(null);
   const [crit, setCrit] = useState<CritDraft | null>(null);
-  const [student, setStudent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState("");
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -94,7 +93,6 @@ export function FeedbackView({
   useEffect(() => {
     setEditGrade(null);
     setCrit(null);
-    setStudent(null);
     setMobileTab("feedback");
     bodyRef.current?.scrollTo(0, 0);
     paneRef.current?.scrollTo(0, 0);
@@ -543,43 +541,15 @@ export function FeedbackView({
                   </section>
                 )}
 
-                <section className="fb-section">
-                  <h3 className="fb-section__title">Student</h3>
-                  {student === null ? (
+                {d.student && (
+                  <section className="fb-section">
+                    <h3 className="fb-section__title">Student</h3>
                     <div className="row row--wrap">
-                      <span style={{ fontWeight: 500 }}>{d.student || "Unknown"}</span>
-                      <span className="muted">{d.studentSet ? "Set by a grader" : "Read from the file name"}</span>
-                      {canGrade && (
-                        <Button variant="link" onClick={() => setStudent(d.student)}>
-                          Change
-                        </Button>
-                      )}
+                      <span style={{ fontWeight: 500 }}>{d.student}</span>
+                      <span className="muted">From Canvas</span>
                     </div>
-                  ) : (
-                    <div className="row">
-                      <Input
-                        value={student}
-                        autoFocus
-                        placeholder="Student name"
-                        aria-label="Student name"
-                        onChange={(e) => setStudent(e.target.value)}
-                        onKeyDown={async (e) => {
-                          if (e.key === "Enter" && (await patch({ action: "student", name: student }))) setStudent(null);
-                          if (e.key === "Escape") {
-                            e.stopPropagation();
-                            setStudent(null);
-                          }
-                        }}
-                      />
-                      <Button variant="primary" size="sm" onClick={async () => (await patch({ action: "student", name: student })) && setStudent(null)}>
-                        Save
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setStudent(null)}>
-                        Cancel
-                      </Button>
-                    </div>
-                  )}
-                </section>
+                  </section>
+                )}
 
                 <section className="fb-section">
                   <div className="row" style={{ justifyContent: "space-between" }}>

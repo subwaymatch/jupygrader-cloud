@@ -1,5 +1,5 @@
 import type { Role } from "@/lib/shared/constants";
-import { todayIso } from "@/lib/shared/format";
+import { courseEnded } from "@/lib/shared/format";
 import type { CourseSummary, Me } from "@/lib/shared/types";
 import { all, first } from "./db";
 import { forbidden, notFound } from "./http";
@@ -51,7 +51,6 @@ export type SubmissionRow = {
   assignment_id: string;
   file_name: string;
   student: string;
-  student_set: number;
   sha256: string;
   size: number;
   content_type: string;
@@ -61,6 +60,8 @@ export type SubmissionRow = {
   note: string;
   attempts: number;
   uploaded_by: string | null;
+  /** Who last asked for it to be graded again; null until someone does. */
+  queued_by: string | null;
   uploaded_at: string;
   batch_id: string | null;
   queued_at: string | null;
@@ -88,7 +89,7 @@ export type SubmissionRow = {
   canvas_posted_score: number | null;
 };
 
-export const isArchived = (c: Pick<CourseRow, "end_date">) => !!c.end_date && c.end_date < todayIso();
+export const isArchived = (c: Pick<CourseRow, "end_date">) => courseEnded(c.end_date);
 
 export type Need = "view" | "grade" | "manage";
 

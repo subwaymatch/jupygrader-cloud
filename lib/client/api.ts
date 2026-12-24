@@ -17,13 +17,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     init.body = JSON.stringify(opts.body);
     (init.headers as Record<string, string>)["Content-Type"] = "application/json";
   }
-  let res: Response;
-  try {
-    res = await fetch(path, init);
-  } catch (err) {
-    if ((err as Error).name === "AbortError") throw err;
-    throw new ApiError("Couldn't reach Jupygrader. Check your connection and try again.", 0);
-  }
+  const res = await send(path, init);
   const text = await res.text();
   let data: unknown = null;
   try {
@@ -31,16 +25,35 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   } catch {
     /* non-JSON */
   }
-  if (!res.ok) {
-    const msg = (data as { error?: string } | null)?.error || `Request failed (${res.status}).`;
-    throw new ApiError(msg, res.status);
-  }
+  if (!res.ok) throw failure(data, res.status);
   return data as T;
+}
+
+const failure = (data: unknown, status: number) => new ApiError((data as { error?: string } | null)?.error || `Request failed (${status}).`, status);
+
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init);
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    throw new ApiError("Couldn't reach Jupygrader. Check your connection and try again.", 0);
+  }
 }
 
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return "Something went wrong. Try again.";
+}
+
+/**
+ * Downloads a file the server makes, such as a zip, and throws ApiError when it can't. With `ids` it's made for
+ * those files only; they go in the request's body, since a large class's don't fit in an address.
+ */
+export async function downloadFile(path: string, ids?: string[]): Promise<void> {
+  const res = await send(path, ids ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) } : {});
+  if (!res.ok) throw failure(await res.json().catch(() => null), res.status);
+  const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("Content-Disposition") || "")?.[1];
+  downloadBlob(name ? decodeURIComponent(name) : "download", await res.blob());
 }
 
 /** Triggers a browser download of a Blob or a server URL. */

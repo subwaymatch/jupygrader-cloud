@@ -6,6 +6,7 @@ import { first, parseJson } from "@/lib/server/db";
 import { loadSourceDoc } from "@/lib/server/extract";
 import { pageUser } from "@/lib/server/session";
 import { getBytes, submissionDoc } from "@/lib/server/storage";
+import { studentName } from "@/lib/server/submissions";
 import { compareBlocks, lineKeys, markShared, type MarkedBlock } from "@/lib/shared/compare";
 import { fmtScore } from "@/lib/shared/format";
 import type { NearOf } from "@/lib/shared/types";
@@ -80,8 +81,7 @@ export default async function ComparePage({ params, searchParams }: { params: Pr
                   {s.sub.file_name}
                 </Link>
                 <span className="muted">
-                  {s.sub.student || "No student name"}
-                  {s.sub.status === "graded" && s.sub.score !== null ? ` · ${fmtScore(s.sub.score)} / ${asg.points}` : ""}
+                  {[studentName(s.sub), s.sub.status === "graded" && s.sub.score !== null ? `${fmtScore(s.sub.score)} / ${asg.points}` : "Not graded"].filter(Boolean).join(" · ")}
                 </span>
               </div>
               <span className="cmp-col__count">

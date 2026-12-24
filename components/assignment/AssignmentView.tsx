@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Mascot } from "@/components/ui/Mascot";
 import { ActionMenu } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toast";
-import { api, copyText, downloadUrl, errorMessage } from "@/lib/client/api";
+import { api, copyText, downloadFile, errorMessage } from "@/lib/client/api";
 import { pushFresh } from "@/lib/client/pushFresh";
 import { saveOrder } from "@/lib/client/sync";
 import { STYLES } from "@/lib/shared/constants";
@@ -150,6 +150,15 @@ export function AssignmentView({
     }
   }
 
+  async function download(path: string) {
+    toast("Preparing the download");
+    try {
+      await downloadFile(path);
+    } catch (err) {
+      toast(errorMessage(err), { error: true });
+    }
+  }
+
   const onDragOver = (e: React.DragEvent) => {
     if (!canUpload || tab !== "submissions" || !e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
@@ -244,14 +253,14 @@ export function AssignmentView({
                 </button>
               }
               items={[
-                { label: "Grades", icon: "table", hint: ".csv", onClick: () => downloadUrl(`/api/assignments/${asg.id}/grades`) },
+                { label: "Grades", icon: "table", hint: ".csv", onClick: () => download(`/api/assignments/${asg.id}/grades`) },
                 items.length > 0 && { type: "heading", label: "Original" },
-                items.length > 0 && { label: "Original files", icon: "file", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=original`) },
+                items.length > 0 && { label: "Original files", icon: "file", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=original`) },
                 graded.length > 0 && { type: "heading", label: `With feedback (${graded.length} graded)` },
-                graded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=best`) },
-                graded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=html`) },
-                graded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=txt`) },
-                graded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => downloadUrl(`/api/assignments/${asg.id}/download?format=json`) },
+                graded.length > 0 && { label: "Feedback files", icon: "notebook", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=best`) },
+                graded.length > 0 && { label: "Files as HTML", icon: "globe", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=html`) },
+                graded.length > 0 && { label: "Feedback summaries", icon: "fileText", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=txt`) },
+                graded.length > 0 && { label: "Feedback data", icon: "braces", hint: ".zip", onClick: () => download(`/api/assignments/${asg.id}/download?format=json`) },
               ]}
             />
             <ActionMenu

@@ -5,6 +5,7 @@ import { requestEmailChange } from "@/lib/server/email-confirm";
 import { badRequest, handle, readJson } from "@/lib/server/http";
 import { limit } from "@/lib/server/rate-limit";
 import { requireUser } from "@/lib/server/session";
+import { onlyTeacherIn } from "@/lib/server/teachers";
 
 export const PATCH = handle(async (req: Request) => {
   const me = await requireUser(req);
@@ -37,13 +38,8 @@ export const DELETE = handle(async (req: Request) => {
     const admins = (await first<{ n: number }>(`select count(*) n from "user" where isAdmin = 1 and status = 'active'`))?.n ?? 0;
     if (admins <= 1) throw badRequest("You're the only administrator. Make someone else an admin before deleting your account.");
   }
-  const sole = await first<{ name: string }>(
-    `select c.name from enrollment e join course c on c.id = e.course_id
-      where e.user_id = ? and e.role = 'Teacher'
-        and (select count(*) from enrollment x where x.course_id = e.course_id and x.role = 'Teacher') = 1 limit 1`,
-    me.id,
-  );
-  if (sole) throw badRequest(`You're the only Teacher in ${sole.name}. Add another Teacher or delete the course first.`);
+  const sole = await onlyTeacherIn(me.id);
+  if (sole) throw badRequest(`You're the only Teacher in ${sole}. Add another Teacher or delete the course first.`);
   await logActivity({ type: "people", user: me, text: `Deleted their account (${me.email})` });
   await run('delete from "user" where id = ?', me.id);
   return Response.json({ ok: true });

@@ -15,7 +15,8 @@ import { all, first, run } from "@/lib/server/db";
 import { docxText } from "@/lib/server/extract";
 import { cronTick, gradeNext, holdBatchNotice, kickGrading, releaseBatchNotice, retentionSweep } from "@/lib/server/grading";
 import { minhash, NEAR_THRESHOLD, shingles, similarity } from "@/lib/server/similarity";
-import { recomputeNearOf } from "@/lib/server/submissions";
+import { createSubmission, recomputeNearOf } from "@/lib/server/submissions";
+import type { AssignmentRow } from "@/lib/server/access";
 import { compareBlocks, lineKeys, markShared } from "@/lib/shared/compare";
 import { linesDoc } from "@/lib/shared/document";
 
@@ -179,11 +180,11 @@ describe("clean-up", () => {
 });
 
 describe("the email for a finished batch", () => {
-  const mail: { subject: string; text: string }[] = [];
+  const mail: { to: string; subject: string; text: string }[] = [];
   beforeEach(async () => {
     mail.length = 0;
     bindings.APP_URL = "https://grader.school.test";
-    bindings.EMAIL = { send: async (m: { subject: string; text: string }) => void mail.push(m) };
+    bindings.EMAIL = { send: async (m: { to: string; subject: string; text: string }) => void mail.push(m) };
     await run(`update "user" set "notifyEmail" = 1`);
     ai.chat = async () => reply();
   });
@@ -205,6 +206,15 @@ describe("the email for a finished batch", () => {
     expect(mail[0].text).toContain("1 of 2 files");
     await releaseBatchNotice("b");
     expect(mail).toHaveLength(1);
+  });
+
+  it("goes to the person who regraded the files, not the one who uploaded them", async () => {
+    await addUser("gary");
+    await run(`update "user" set "notifyEmail" = 1 where id = 'gary'`);
+    await add("one");
+    await run("update submission set queued_by = 'gary'");
+    await gradeNext();
+    expect(mail.map((m) => m.to)).toEqual(["gary@school.test"]);
   });
 
   it("still goes out when the upload stopped part-way", async () => {
@@ -242,7 +252,7 @@ describe("similarity", () => {
     expect(minhash(STARTER, starter)).toBeNull();
   });
 
-  it("works out close matches again from the fingerprints, each file against the ones before it", async () => {
+  it("works out close matches again from the fingerprints, marking both files of a pair", async () => {
     const starter = shingles(STARTER);
     const sig = (text: string) => JSON.stringify(minhash(text, starter));
     for (const [id, text, second] of [["ada", own("ada"), 1], ["grace", own("grace"), 2], ["copy", own("ada") + "\n# mine", 3]] as const) {
@@ -251,7 +261,50 @@ describe("similarity", () => {
     }
     await recomputeNearOf("a1");
     const near = Object.fromEntries((await all<{ id: string; near_of: string | null }>("select id, near_of from submission")).map((r) => [r.id, r.near_of && JSON.parse(r.near_of).id]));
-    expect(near).toEqual({ ada: null, grace: null, copy: "ada" });
+    expect(near).toEqual({ ada: "copy", grace: null, copy: "ada" });
+  });
+
+  describe("an upload", () => {
+    const upload = async (name: string, text: string, canvas?: { userId: string; student: string }) => {
+      const asg = (await first<AssignmentRow>("select * from assignment where id = 'a1'"))!;
+      const canvasFile = canvas && { ...canvas, attachmentId: name, attempt: 1 };
+      return (await createSubmission({ asg, file: new File([text], name), bytes: strToU8(text), userId: "tess", batchId: "b", regradeDuplicates: false, canvas: canvasFile })).row;
+    };
+    const near = async (id: string) => {
+      const r = await first<{ near_of: string | null }>("select near_of from submission where id = ?", id);
+      return r?.near_of ? JSON.parse(r.near_of).file : null;
+    };
+
+    it("holds both files of a close pair, and leaves the rest alone", async () => {
+      const a = await upload("a.py", own("ada"));
+      const b = await upload("b.py", own("grace"));
+      expect(await near(a.id)).toBeNull();
+      const c = await upload("c.py", own("ada") + "\n# mine");
+      expect(JSON.parse(c.near_of!).file).toBe("a.py");
+      expect([await near(a.id), await near(b.id)]).toEqual(["c.py", null]);
+    });
+
+    it("keeps a file's closest match when a looser one arrives", async () => {
+      const a = await upload("a.py", own("ada"));
+      await run("update submission set near_of = ? where id = ?", JSON.stringify({ id: "x", file: "x.py", pct: 100 }), a.id);
+      await upload("c.py", own("ada") + "\n# mine");
+      expect(await near(a.id)).toBe("x.py");
+    });
+
+    it("doesn't flag one Canvas student's attempts as copies of each other", async () => {
+      const one = await upload("lovelaceada_7_a.py", own("ada"), { userId: "7", student: "Ada Lovelace" });
+      const two = await upload("lovelaceada_7_b.py", own("ada") + "\n# fixed", { userId: "7", student: "Ada Lovelace" });
+      expect([await near(one.id), two.near_of]).toEqual([null, null]);
+      await recomputeNearOf("a1");
+      expect([await near(one.id), await near(two.id)]).toEqual([null, null]);
+      const other = await upload("hoppergrace_8_a.py", own("ada") + "\n# also", { userId: "8", student: "Grace Hopper" });
+      expect(other.near_of).not.toBeNull();
+    });
+
+    it("stores a student's name only for a file from Canvas", async () => {
+      expect((await upload("lovelaceada_7_hw.py", "print(1)")).student).toBe("");
+      expect((await upload("hoppergrace_8_hw.py", "print(2)", { userId: "8", student: "Grace Hopper" })).student).toBe("Grace Hopper");
+    });
   });
 
   it("marks the lines two files share, setting the starter's aside", () => {

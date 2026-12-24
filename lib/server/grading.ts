@@ -486,7 +486,7 @@ export async function releaseBatchNotice(batchId: string): Promise<void> {
   await maybeNotifyBatch(batchId);
 }
 
-/** Emails the uploader once every file in a batch has finished. */
+/** Emails whoever sent a batch for grading, by uploading or regrading it, once every file in it has finished. */
 async function maybeNotifyBatch(batchId: string | null) {
   if (!batchId) return;
   const open = await first<{ n: number }>(
@@ -501,7 +501,7 @@ async function maybeNotifyBatch(batchId: string | null) {
   const rows = await all<SubmissionRow & { email: string; name: string; notifyEmail: number; title: string; course_id: string }>(
     `select s.*, u.email, u.name, u."notifyEmail", a.title, a.course_id from submission s
        join assignment a on a.id = s.assignment_id
-       left join "user" u on u.id = s.uploaded_by
+       left join "user" u on u.id = coalesce(s.queued_by, s.uploaded_by)
       where s.batch_id = ?`,
     batchId,
   );

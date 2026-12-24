@@ -73,6 +73,14 @@ export function fmtScore(n: number | null | undefined): string {
   return String(Math.round(n * 2) / 2);
 }
 
+/** The middle score, exactly: scores go by halves, so between two of them it can be a quarter. */
+export function median(scores: number[]): number | null {
+  if (!scores.length) return null;
+  const s = [...scores].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
 /** A score someone typed, as a number, or null when the field is empty or isn't a number. An empty field is not a 0. */
 export function parseScore(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -83,6 +91,14 @@ export function parseScore(value: unknown): number | null {
 
 export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a course's last day is over. The date has no time zone, so it's over once it has passed everywhere on
+ * Earth (UTC-12): a course never becomes read-only while it's still its last day where its people are.
+ */
+export function courseEnded(endDate: string, now = Date.now()): boolean {
+  return !!endDate && endDate < new Date(now - 12 * 3_600_000).toISOString().slice(0, 10);
 }
 
 export function addYears(day: string, years: number): string {

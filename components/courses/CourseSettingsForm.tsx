@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { useLeaveGuard } from "@/components/ui/LeaveGuard";
 import { toast } from "@/components/ui/Toast";
 import { api, errorMessage } from "@/lib/client/api";
 import { pushFresh } from "@/lib/client/pushFresh";
@@ -32,6 +33,7 @@ export function CourseSettingsForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const dirty = name !== course.name || start !== (course.startDate || "") || end !== (course.autoEnd ? "" : course.endDate);
+  useLeaveGuard(dirty);
   const maxEnd = addYears(start || todayIso(), 1);
 
   function cancel() {

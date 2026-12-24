@@ -24,7 +24,6 @@ type Patch =
   | { action: "review"; reviewed: boolean }
   | { action: "criterion"; index: number; earned: number; comment?: string; reason?: string }
   | { action: "override"; score: number | null }
-  | { action: "student"; name: string }
   | { action: "share"; on: boolean }
   | { action: "resetLink" };
 
@@ -101,12 +100,6 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
         id,
       );
       await logActivity({ type: "grades", user: me, courseId: course.id, text: `Changed the grade of ${sub.file_name} from ${fmtScore(sub.score)} to ${score}` });
-      break;
-    }
-    case "student": {
-      const name = String(body.name || "").trim().slice(0, 120);
-      push(name ? `Set the student to ${name}` : "Cleared the student name");
-      await run("update submission set student = ?, student_set = 1, history = ? where id = ?", name, JSON.stringify(history), id);
       break;
     }
     case "share": {

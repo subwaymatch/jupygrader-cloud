@@ -24,9 +24,10 @@ import type {
 import type { AssignmentRow, CourseRow, SubmissionRow } from "./access";
 import { all, batch, first, parseJson, run, stmt } from "./db";
 import { appUrl, getEnv } from "./env";
-import { badRequest } from "./http";
+import { badRequest, readJson } from "./http";
 import { newId, newShareToken, sha256Hex } from "./ids";
 import { hasNbconvert, nbconvertHtml } from "./nbconvert";
+import { withMath } from "./notebook-math";
 import { NEAR_THRESHOLD, minhash, shingles, similarity } from "./similarity";
 import { getBytes, notebookHtmlKey, putFile, submissionDoc, submissionKey } from "./storage";
 
@@ -83,6 +84,17 @@ const LIST_COLUMNS = `id, file_name, student, status, note, kind, sha256, size, 
        else (select json_group_array(json_extract(c.value, '$.earned')) from json_each(submission.result, '$.criteria') c) end crit,
   coalesce(json_extract(usage, '$.input'), 0) + coalesce(json_extract(usage, '$.output'), 0) tokens`;
 
+/** The student's name. It's only ever known for a file imported from Canvas. */
+export const studentName = (row: Pick<SubmissionRow, "student" | "canvas_user_id">): string => (row.canvas_user_id ? row.student : "");
+
+/** The files a download is limited to: null for a GET, which takes them all, or the ids in a POST's body. A large class's ids don't fit in an address. */
+export async function chosenIds(req: Request): Promise<string[] | null> {
+  if (req.method !== "POST") return null;
+  const { ids } = await readJson<{ ids?: unknown }>(req);
+  if (!Array.isArray(ids) || !ids.length || ids.some((x) => typeof x !== "string")) throw badRequest("Select at least one file.");
+  return [...new Set(ids as string[])];
+}
+
 /** An assignment's files for the submissions table, newest first. */
 export function listRows(assignmentId: string): Promise<ListRow[]> {
   return all<ListRow>(`select ${LIST_COLUMNS} from submission where assignment_id = ? order by uploaded_at desc, file_name`, assignmentId);
@@ -108,7 +120,7 @@ export function toListItem(from: ListRow | SubmissionRow, asg: Pick<AssignmentRo
   return {
     id: row.id,
     file: row.file_name,
-    student: row.student,
+    student: studentName(row),
     status: row.status as SubmissionStatus,
     note: row.note,
     kind: row.kind as FileKind,
@@ -147,18 +159,10 @@ export async function toDetail(row: SubmissionRow, asg: AssignmentRow, model?: s
     graded: parseJson<GradedMeta | null>(row.graded_meta, null),
     usage: parseJson<Usage | null>(row.usage, null),
     history: parseJson<HistoryEntry[]>(row.history, []),
-    studentSet: !!row.student_set,
-    cells: docViewCells(doc, result?.comments ?? []),
+    cells: withMath(docViewCells(doc, result?.comments ?? [])),
     refLabels: refLabels(doc),
     htmlUrl: await notebookHtmlVersion(row, asg).then((v) => v && `/api/submissions/${row.id}/download?format=html&inline=1&v=${v}`),
   };
-}
-
-/** Guesses the student from a file name such as "lastfirst_12345_hw3.ipynb". */
-export function studentFromFile(file: string): string {
-  const stem = baseName(file);
-  const first = stem.split(/[_\s]+/)[0];
-  return (stem.includes("_") ? first : stem).slice(0, 80);
 }
 
 export function shareUrl(token: string | null, req?: Request): string | null {
@@ -246,33 +250,72 @@ export async function recheckSimilarity(asg: AssignmentRow, after: string | null
   return { next: null, done: total, total };
 }
 
-/** Works out each file's closest match again from the stored fingerprints, the way an upload does: against the files that were there before it. */
+/** Works out each file's closest match again from the stored fingerprints. Two files that match are each other's match, whichever came first. */
 export async function recomputeNearOf(assignmentId: string): Promise<void> {
-  const rows = await all<{ id: string; file_name: string; sha256: string; status: string; minhash: string | null; near_of: string | null }>(
-    "select id, file_name, sha256, status, minhash, near_of from submission where assignment_id = ? and status != 'cancelled' order by uploaded_at, id",
+  const rows = await all<Fingerprinted & { status: string; minhash: string | null; near_of: string | null }>(
+    "select id, file_name, sha256, canvas_user_id, status, minhash, near_of from submission where assignment_id = ? and status != 'cancelled' order by uploaded_at, id",
     assignmentId,
   );
   const sigs = rows.map((r) => parseJson<number[] | null>(r.minhash, null));
+  const best = rows.map(() => ({ of: -1, sim: 0 }));
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const [a, b] = [sigs[i], sigs[j]];
+      if (!a || !b || rows[i].sha256 === rows[j].sha256 || sameStudent(rows[i], rows[j])) continue;
+      const sim = similarity(a, b);
+      if (sim < NEAR_THRESHOLD) continue;
+      if (sim > best[i].sim) best[i] = { of: j, sim };
+      if (sim > best[j].sim) best[j] = { of: i, sim };
+    }
+  }
   const changes: D1PreparedStatement[] = [];
   rows.forEach((r, i) => {
-    let near: NearOf | null = null;
-    const sig = sigs[i];
+    const other = rows[best[i].of];
     // An exact duplicate that was skipped is already marked as one.
-    if (sig && r.status !== "skipped") {
-      let best = 0;
-      for (let j = 0; j < i; j++) {
-        const other = sigs[j];
-        if (!other || rows[j].sha256 === r.sha256) continue;
-        const sim = similarity(sig, other);
-        if (sim > best) {
-          best = sim;
-          if (sim >= NEAR_THRESHOLD) near = { id: rows[j].id, file: rows[j].file_name, pct: Math.round(sim * 100) };
-        }
-      }
-    }
-    const value = near ? JSON.stringify(near) : null;
+    const value = other && r.status !== "skipped" ? nearJson(other, best[i].sim) : null;
     if (value !== r.near_of) changes.push(stmt("update submission set near_of = ? where id = ?", value, r.id));
   });
+  await batch(changes);
+}
+
+type Fingerprinted = { id: string; file_name: string; sha256: string; canvas_user_id: string | null };
+
+/** Two attempts by the same Canvas student are alike because one is a revision of the other. */
+const sameStudent = (a: Pick<Fingerprinted, "canvas_user_id">, b: Pick<Fingerprinted, "canvas_user_id">) => !!a.canvas_user_id && a.canvas_user_id === b.canvas_user_id;
+
+const nearJson = (other: Pick<Fingerprinted, "id" | "file_name">, sim: number) =>
+  JSON.stringify({ id: other.id, file: other.file_name, pct: Math.round(sim * 100) } satisfies NearOf);
+
+/**
+ * Compares a file that was just added with the others in its assignment. Close matches are marked on both
+ * sides, since either could be the copy: each is held for review unless someone already reviewed it. The
+ * file is stored first, so of two uploaded at the same moment, at least one finds the other.
+ */
+async function markNearMatches(assignmentId: string, file: Fingerprinted, sig: number[]): Promise<void> {
+  const others = await all<Fingerprinted & { minhash: string; status: string }>(
+    "select id, file_name, sha256, canvas_user_id, minhash, status from submission where assignment_id = ? and id != ? and sha256 != ? and minhash is not null and status != 'cancelled' order by uploaded_at, id",
+    assignmentId,
+    file.id,
+    file.sha256,
+  );
+  // A file keeps its closest match, so a new one only replaces it by being closer.
+  const mark = (id: string, other: Pick<Fingerprinted, "id" | "file_name">, sim: number) =>
+    stmt(
+      "update submission set near_of = ? where id = ? and (near_of is null or json_extract(near_of, '$.pct') < ?)",
+      nearJson(other, sim),
+      id,
+      Math.round(sim * 100),
+    );
+  const changes: D1PreparedStatement[] = [];
+  let best: { other: (typeof others)[number]; sim: number } | null = null;
+  for (const other of others) {
+    if (sameStudent(file, other)) continue;
+    const sim = similarity(sig, parseJson<number[]>(other.minhash, []));
+    if (sim < NEAR_THRESHOLD) continue;
+    if (!best || sim > best.sim) best = { other, sim };
+    if (other.status !== "skipped") changes.push(mark(other.id, file, sim));
+  }
+  if (best) changes.push(mark(file.id, best.other, best.sim));
   await batch(changes);
 }
 
@@ -283,9 +326,8 @@ export async function createSubmission(opts: {
   userId: string;
   batchId: string | null;
   regradeDuplicates: boolean;
-  /** The student's name when it's known, as for files imported from Canvas. */
-  student?: string;
-  canvas?: { userId: string; attachmentId: string; attempt: number | null };
+  /** Set for a file imported from Canvas, the only place a student's name comes from. */
+  canvas?: { userId: string; student: string; attachmentId: string; attempt: number | null };
 }): Promise<{ row: SubmissionRow; queued: boolean }> {
   const { asg, file, bytes } = opts;
   const fileName = (file.name || "file").split("/").pop()!.slice(0, 200);
@@ -297,35 +339,18 @@ export async function createSubmission(opts: {
   await putFile(key, bytes, contentType);
 
   const sig = minhash(fingerprintText(fileName, bytes), await starterShingles(asg));
-  let nearOf: NearOf | null = null;
-  if (sig && !dup) {
-    const others = await all<{ id: string; file_name: string; minhash: string }>(
-      "select id, file_name, minhash from submission where assignment_id = ? and minhash is not null and sha256 != ? and status != 'cancelled'",
-      asg.id,
-      sha,
-    );
-    let best = 0;
-    for (const o of others) {
-      const sim = similarity(sig, parseJson<number[]>(o.minhash, []));
-      if (sim > best) {
-        best = sim;
-        if (sim >= NEAR_THRESHOLD) nearOf = { id: o.id, file: o.file_name, pct: Math.round(sim * 100) };
-      }
-    }
-  }
 
   const status: SubmissionStatus = dup && !opts.regradeDuplicates ? "skipped" : "queued";
   const now = new Date().toISOString();
   const history: HistoryEntry[] = [{ who: "", at: now, text: opts.canvas ? "Imported from Canvas" : "Uploaded" }];
   await run(
-    `insert into submission (id, assignment_id, file_name, student, student_set, sha256, size, content_type, kind, r2_key, status, note,
-       uploaded_by, uploaded_at, batch_id, queued_at, near_of, minhash, share_token, history, canvas_user_id, canvas_attachment_id, canvas_attempt)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `insert into submission (id, assignment_id, file_name, student, sha256, size, content_type, kind, r2_key, status, note,
+       uploaded_by, uploaded_at, batch_id, queued_at, minhash, share_token, history, canvas_user_id, canvas_attachment_id, canvas_attempt)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     asg.id,
     fileName,
-    (opts.student || studentFromFile(fileName)).slice(0, 200),
-    opts.student ? 1 : 0,
+    (opts.canvas?.student ?? "").slice(0, 200),
     sha,
     bytes.length,
     contentType,
@@ -337,7 +362,6 @@ export async function createSubmission(opts: {
     now,
     opts.batchId,
     status === "queued" ? now : null,
-    nearOf ? JSON.stringify(nearOf) : null,
     sig ? JSON.stringify(sig) : null,
     newShareToken(),
     JSON.stringify(history),
@@ -345,6 +369,7 @@ export async function createSubmission(opts: {
     opts.canvas?.attachmentId ?? null,
     opts.canvas?.attempt ?? null,
   );
+  if (sig && !dup) await markNearMatches(asg.id, { id, file_name: fileName, sha256: sha, canvas_user_id: opts.canvas?.userId ?? null }, sig);
   const row = (await first<SubmissionRow>("select * from submission where id = ?", id))!;
   return { row, queued: status === "queued" };
 }
@@ -356,7 +381,7 @@ export function exportContext(row: SubmissionRow, asg: AssignmentRow, course: Co
     courseName: course.name,
     assignmentTitle: asg.title,
     file: row.file_name,
-    student: row.student,
+    student: studentName(row),
     sha256: row.sha256,
     points: asg.points,
     score: row.score,
@@ -459,7 +484,7 @@ export async function buildDownload(
   const doc = await submissionDoc(row);
   const ctx = exportContext(row, asg, course, doc, req);
   const h = feedbackHeader(row, asg);
-  const cells = () => docViewCells(doc, ctx.result.comments);
+  const cells = () => withMath(docViewCells(doc, ctx.result.comments));
   switch (format) {
     case "html":
       return { name: `${b}_graded.html`, data: feedbackHtml(ctx, cells()), type: "text/html; charset=utf-8" };
