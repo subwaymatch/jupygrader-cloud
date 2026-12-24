@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Mascot } from "@/components/ui/Mascot";
@@ -39,9 +38,9 @@ export function ConfirmEmail({ token, signedIn }: { token: string; signedIn: boo
               : `${done.email} is confirmed as yours.`}
         </p>
         {(done.status === "active" || signedIn) && (
-          <Link href={next.href} className="btn btn--secondary">
+          <a href={next.href} className="btn btn--secondary">
             {next.label}
-          </Link>
+          </a>
         )}
       </div>
     );
@@ -62,9 +61,9 @@ export function ConfirmEmail({ token, signedIn }: { token: string; signedIn: boo
         Confirm email address
       </Button>
       {error && (
-        <Link href={next.href} className="btn btn--secondary btn--block">
+        <a href={next.href} className="btn btn--secondary btn--block">
           {next.label}
-        </Link>
+        </a>
       )}
     </div>
   );

@@ -59,6 +59,17 @@ describe("withSecurityHeaders", () => {
       expect(withSecurityHeaders(new Request("https://jupygrader.com" + path), html()).headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 
+  it("lets the analytics script run, except on pages whose address holds a secret", () => {
+    const scripts = (path: string) => {
+      const csp = withSecurityHeaders(new Request("https://jupygrader.com" + path), html()).headers.get("Content-Security-Policy")!;
+      return csp.split("; ").find((d) => d.startsWith("script-src "));
+    };
+    for (const path of ["/", "/login", "/register", "/app/courses", "/results"])
+      expect(scripts(path)).toBe("script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com");
+    for (const path of ["/r/AbCdEf123456", "/invite/tok", "/confirm-email/tok", "/reset-password?token=t"])
+      expect(scripts(path)).toBe("script-src 'self' 'unsafe-inline'");
+  });
+
   it("keeps a policy the route set itself, and sets none on files", () => {
     const own = new Response("<html></html>", { headers: { "Content-Type": "text/html", "Content-Security-Policy": "default-src 'none'" } });
     expect(withSecurityHeaders(new Request("https://jupygrader.com/api/x"), own).headers.get("Content-Security-Policy")).toBe("default-src 'none'");

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
@@ -31,9 +30,9 @@ export function ResetForm({ token, invalid }: { token: string; invalid: boolean 
       <div className="auth-card">
         <h1 className="auth-card__title">Password changed</h1>
         <p className="muted">You can sign in with your new password now.</p>
-        <Link href="/login" className="btn btn--primary btn--block">
+        <a href="/login" className="btn btn--primary btn--block">
           Sign in
-        </Link>
+        </a>
       </div>
     );
   }
@@ -53,9 +52,9 @@ export function ResetForm({ token, invalid }: { token: string; invalid: boolean 
           </div>
         )}
         {invalid ? (
-          <Link href="/forgot-password" className="btn btn--primary btn--block">
+          <a href="/forgot-password" className="btn btn--primary btn--block">
             Request a new link
-          </Link>
+          </a>
         ) : (
           <Button type="submit" variant="primary" block loading={busy} icon="key">
             Change password
@@ -63,7 +62,7 @@ export function ResetForm({ token, invalid }: { token: string; invalid: boolean 
         )}
       </form>
       <div className="auth__foot">
-        <Link href="/login">Back to sign in</Link>
+        <a href="/login">Back to sign in</a>
       </div>
     </>
   );

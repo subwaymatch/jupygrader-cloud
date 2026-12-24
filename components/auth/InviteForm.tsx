@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
@@ -13,6 +12,7 @@ export function InviteForm({ token, inv, signedInAs }: { token: string; inv: Inv
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const signIn = `/login?next=${encodeURIComponent("/invite/" + token)}`;
   const sameUser = signedInAs?.toLowerCase() === inv.email.toLowerCase();
 
   async function submit(e: React.FormEvent) {
@@ -78,16 +78,16 @@ export function InviteForm({ token, inv, signedInAs }: { token: string; inv: Inv
             Accept invitation
           </Button>
         ) : !signedInAs ? (
-          <Link href={`/login?next=${encodeURIComponent("/invite/" + token)}`} className="btn btn--primary btn--block">
+          <a href={signIn} className="btn btn--primary btn--block">
             Sign in to accept
-          </Link>
+          </a>
         ) : null}
       </form>
       {!signedInAs && !inv.hasAccount && !inv.deactivated && (
         <div className="auth__foot">
           <div className="row">
             <Icon name="user" size={14} />
-            Already have an account? <Link href={`/login?next=${encodeURIComponent("/invite/" + token)}`}>Sign in to accept</Link>
+            Already have an account? <a href={signIn}>Sign in to accept</a>
           </div>
         </div>
       )}
