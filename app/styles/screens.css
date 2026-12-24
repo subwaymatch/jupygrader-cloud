@@ -1453,6 +1453,10 @@
   color: var(--c-muted);
   white-space: nowrap;
 }
+/* There's room for every other week, counting back from this one. */
+.bars__labels span:nth-last-child(even) {
+  visibility: hidden;
+}
 .meter {
   height: 6px;
   border-radius: 999px;
@@ -2013,10 +2017,6 @@
   }
   .inv-row--head {
     display: none;
-  }
-  /* There's room for every other week, counting back from this one. */
-  .bars__labels span:nth-last-child(even) {
-    visibility: hidden;
   }
   .inv-row > .inv-course,
   .inv-row > .inv-meta {

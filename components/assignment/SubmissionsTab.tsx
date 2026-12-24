@@ -47,6 +47,9 @@ const TABS: { id: Tab; label: string; icon: IconName; test: (s: SubmissionListIt
 const KIND_LABEL: Record<FileKind, string> = { notebook: "Notebooks", code: "Code", doc: "Documents", data: "Data", image: "Images", other: "Other" };
 const STATUS_ORDER = { grading: 0, queued: 1, failed: 2, graded: 3, skipped: 4, cancelled: 5 } as const;
 
+/** Shown exactly: rounding it to a half, like a score, would change it. */
+const fmtMedian = (n: number) => String(+n.toFixed(2));
+
 const fileHref = (id: string) => `/app/submissions/${id}`;
 // Feedback opens in a new tab (app/submissions/[id]).
 const openFile = (id: string) => window.open(fileHref(id), "_blank");
@@ -441,7 +444,7 @@ export function SubmissionsTab({
                       Average {avg.toFixed(1)} / {asg.points}
                     </span>
                   )}
-                  {mid !== null && <span>Median {+mid.toFixed(2)}</span>}
+                  {mid !== null && <span>Median {fmtMedian(mid)}</span>}
                   {graded.length > 0 && (
                     <a
                       href="#results"
@@ -821,7 +824,7 @@ function Results({
   scores.forEach((v) => bins[Math.min(9, Math.floor((v / pts) * 10))]++);
   const max = Math.max(...bins) || 1;
   const n = scores.length;
-  const med = n % 2 ? scores[(n - 1) / 2] : (scores[n / 2 - 1] + scores[n / 2]) / 2;
+  const mid = median(scores)!;
   const avg = scores.reduce((a, b) => a + b, 0) / n;
   const rubric = asg.rubricMethod !== "none" ? asg.rubricRows.filter((r) => r.name.trim()) : [];
   const crit = rubric.map((r, i) => {
@@ -868,7 +871,7 @@ function Results({
                 </div>
                 <div className="stat">
                   <span className="stat__label">Median</span>
-                  <span className="stat__value">{fmtScore(med)}</span>
+                  <span className="stat__value">{fmtMedian(mid)}</span>
                 </div>
                 <div className="stat">
                   <span className="stat__label">Range</span>
