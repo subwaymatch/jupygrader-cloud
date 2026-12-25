@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StudentNotebook } from "@/components/notebook/NotebookFrame";
 import { NotebookView } from "@/components/notebook/NotebookView";
@@ -69,9 +68,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
               ? "Preview of the student view. The student can't open this link until the file is marked reviewed."
               : "Preview of the student view. Students see this page without the bar."}
           </span>
-          <Link href={back} className="btn btn--sm" style={{ background: "#334155", color: "#fff" }}>
+          <a href={back} className="btn btn--sm" style={{ background: "#334155", color: "#fff" }}>
             Back to grading
-          </Link>
+          </a>
         </div>
       )}
       <div className="student-wrap">
